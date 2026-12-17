@@ -101,7 +101,7 @@ function refitAsync() {
       fitW.onerror = ev => { ev.preventDefault?.(); fitW = null; fitBusy = false; refit(); predCache.clear(); render() };
       if (XM.length) fitW.postMessage({ xm: XM });
     }
-    fitBusy = true; fitW.postMessage({ id: ++fitId, m: DB.matches, now: new Date().toISOString(), init: M, dr: DB.fit && DB.fit.dr });
+    fitBusy = true; fitW.postMessage({ id: ++fitId, def: TF.DEF, m: DB.matches, now: new Date().toISOString(), init: M, dr: DB.fit && DB.fit.dr });
   } catch (e) { fitW = null; fitBusy = false; refit(); predCache.clear() }
 }
 const predCache = new Map();
@@ -115,7 +115,7 @@ function card(m) {
   const t = inp ? `<div class="t live"><span class="lv"></span>${esc(m.clk || "Live")}${ct}</div>` : pre ? `<div class="t">${/postp|canc|susp/i.test(m.det) ? esc(m.det) : tfmt.format(dt)}${ct}</div>` : `<div class="t">FT${pens}${ct}</div>`;
   const row = (id, sc, win) => `<div class="tm${win ? " win" : ""}">${badge(id)}<span>${esc(tname(id))}</span></div><div class="sc">${pre ? "" : esc(sc)}</div>`;
   let pb = "";
-  if (canPredict(m)) { const p = pred(m).p; pb = probBar(p) + `<div class="pl"><span>Home <b>${pct(p[0])}</b></span><span>Draw <b>${pct(p[1])}</b></span><span>Away <b>${pct(p[2])}</b></span></div>` }
+  if (canPredict(m)) { const p = pred(m).p; pb = probBar(p) + `<div class="pl"><span${xa("r", m.id, 0)}>Home <b>${pct(p[0])}</b></span><span${xa("r", m.id, 1)}>Draw <b>${pct(p[1])}</b></span><span${xa("r", m.id, 2)}>Away <b>${pct(p[2])}</b></span></div>` }
   let tag = "";
   if (pre && canPredict(m)) { const pk = pickOf(m); if (pk.p >= 0.55) tag = `<span class="ptag">Pick: ${pk.k === 1 ? "Draw" : esc(tname(pk.k === 0 ? m.h : m.a))} ${pct(pk.p)}</span>` }
   return `<button type="button" class="m" data-m="${esc(m.id)}">${t}${row(m.h, m.hs, m.done && m.hs > m.as)}${row(m.a, m.as, m.done && m.as > m.hs)}${pb}${tag}</button>`;
@@ -125,7 +125,7 @@ function spotlight(L, now) {
   if (!up.length) return "";
   const str = id => (M.att[id] || 0) - (M.def[id] || 0);
   const m = up.reduce((b, x) => str(x.h) + str(x.a) > str(b.h) + str(b.a) ? x : b), r = pred(m), pk = pickOf(m), dt = new Date(m.t);
-  const side = (id, p, cls) => `<div class="hs">${badge(id, true)}<b>${esc(tname(id))}</b><span class="${cls}">${pct(p)}</span></div>`;
+  const side = (id, p, cls) => `<div class="hs">${badge(id, true)}<b>${esc(tname(id))}</b><span class="${cls}"${xa("r", m.id, id === m.h ? 0 : 2)}>${pct(p)}</span></div>`;
   return `<button type="button" class="hero" data-m="${esc(m.id)}"><div class="hk">Match of the week · ${esc(dayLabel(dt))} ${tfmt.format(dt)}</div><div class="hr">${side(m.h, r.p[0], "ph")}<div class="hv">vs<small>Draw ${pct(r.p[1])}</small></div>${side(m.a, r.p[2], "pa")}</div>${probBar(r.p, true)}<div class="hf"><span>Model pick <b>${pk.p >= 0.55 ? (pk.k === 1 ? "Draw" : esc(tname(pk.k === 0 ? m.h : m.a))) : "Too close"}</b></span><span>Over 2.5 <b>${pct(r.o25)}</b></span><span>Both score <b>${pct(r.btts)}</b></span></div>${heroWhy(m)}</button>`;
 }
 const fcRank = c => isFC(c) || Object.entries(CUPOF).some(([l, cs]) => isFC(l) && cs.includes(c)) ? 1 : 0;
@@ -206,13 +206,13 @@ function runSimAsync(l) {
     simW.postMessage({ sim: l, M, tab: tb, fx, n: 10000 });
   } catch (e) { runSim(l); done() }
 }
-function heat(p, col) { return `<td class="heat" style="background:color-mix(in srgb, ${col} ${Math.round(Math.min(1, p) * 85)}%, transparent)">${p >= 0.995 ? "✓" : p < 0.001 ? "–" : pct(p)}</td>` }
+function heat(p, col, x) { return `<td class="heat"${x || ""} style="background:color-mix(in srgb, ${col} ${Math.round(Math.min(1, p) * 85)}%, transparent)">${p >= 0.995 ? "✓" : p < 0.001 ? "–" : pct(p)}</td>` }
 function vForecast(tab) {
   if (!sims[league]) { runSimAsync(league); return `<p class="empty">Simulating the rest of the season 10,000 times…</p>` }
   const S = sims[league], rows = S.res.map((r, i) => ({ ...r, row: tab[i] })).sort((a, b) => b.pts - a.pts || b.gd - a.gd);
   const cols = [{ n: S.dom ? "Champion" : "Top spot", f: r => r.pos[0], c: "var(--acc)" }].concat(S.zones.map(z => ({ n: z.n, f: r => z.ranks.reduce((s, k) => s + (r.pos[k - 1] || 0), 0), c: z.c || "#3ddc97" })));
   let h = `<div class="scroll"><table class="fc"><thead><tr><th style="text-align:left">Team</th><th>Pts now</th><th>Proj. pts</th>${cols.map(c => `<th>${esc(c.n)}</th>`).join("")}</tr></thead><tbody>`;
-  for (const r of rows) h += `<tr><td class="tn">${tlink(r.id)}</td><td>${r.row.pts}</td><td class="pts">${r.pts.toFixed(1)}</td>${cols.map(c => heat(c.f(r), c.c)).join("")}</tr>`;
+  for (const r of rows) h += `<tr><td class="tn">${tlink(r.id)}</td><td>${r.row.pts}</td><td class="pts">${r.pts.toFixed(1)}</td>${cols.map(c => heat(c.f(r), c.c, xa("f", r.id, c.n, c.f(r)))).join("")}</tr>`;
   return h + `</tbody></table></div><p class="note">From 10,000 simulations of the ${S.n} remaining ${S.dom ? "league" : "league-phase"} matches, each played out with the same model that gives match probabilities. Every simulated season also nudges each team's strength up or down at random, because ratings are uncertain and form changes over a season. Projected points are the average final total. Ties are split by goal difference, then goals scored.</p>`;
 }
 function rating(id, l) { const mc = M.mc[l] ?? Math.log(1.35), hc = (M.hc[l] || 0) / 2; return { gf: Math.exp(mc + hc + (M.att[id] || 0)), ga: Math.exp(mc + hc + (M.def[id] || 0)) } }
@@ -253,7 +253,7 @@ function pRating(p, l) {
   return Math.max(3, Math.min(10, r));
 }
 const rCol = r => r >= 7.5 ? "#1db954" : r >= 7 ? "#7ccf5a" : r >= 6.5 ? "#d4b13a" : r >= 6 ? "#e08a3c" : "#d9534f";
-const rBadge = r => r == null ? "" : `<span class="rt" style="background:${rCol(r)}" title="Kickwise rating">${r.toFixed(1)}</span>`;
+const rBadge = (r, pid) => r == null ? "" : `<span class="rt" style="background:${rCol(r)}" title="Kickwise rating"${pid ? xa("pr", pid) : ""}>${r.toFixed(1)}</span>`;
 // player photo from ESPN's image server when online; initials otherwise or when no photo exists
 function pPhoto(p, big) {
   const ini = esc(String(p.n || "?").split(/\s+/).map(w => w[0]).filter(Boolean).slice(0, 2).join(""));
@@ -271,7 +271,7 @@ function compareBlock() {
   const rows = keeper ? [["Kickwise rating", p => pRating(p), 2], ["Appearances", p => p.app], ["Saves", p => p.sv], ["Saves per game", p => per(p, "sv"), 2], ["Goals conceded", p => p.gc, 0, 1], ["Conceded per game", p => per(p, "gc"), 2, 1], ["Save rate", p => rate(p.sv, p.sv + p.gc), 1]]
     : [["Kickwise rating", p => pRating(p), 2], ["Appearances", p => p.app], ["Goals", p => p.g], ["Assists", p => p.a], ["Goals + assists per game", p => rate(p.g + p.a, p.app), 2], ["Shots", p => p.sh], ["Shots on target", p => p.sot], ["Shot accuracy", p => rate(p.sot, p.sh), 1], ["Goals per shot", p => rate(p.g, p.sh), 1], ["Fouls won", p => p.fs], ["Fouls committed", p => p.fc, 0, 1], ["Yellow cards", p => p.yc, 0, 1], ["Red cards", p => p.rc, 0, 1]];
   const f = (v, d) => d === 1 ? Math.round(v * 100) + "%" : d === 2 ? v.toFixed(2) : v;
-  const hd = p => `<div class="cph">${pPhoto(p, true)}<b>${esc(p.n)} ${rBadge(pRating(p))}</b><small>${esc(tname(p.tid))} · ${esc(p.pos)}${p.age ? " · " + p.age : ""}</small></div>`;
+  const hd = p => `<div class="cph">${pPhoto(p, true)}<b>${esc(p.n)} ${rBadge(pRating(p), p.id)}</b><small>${esc(tname(p.tid))} · ${esc(p.pos)}${p.age ? " · " + p.age : ""}</small></div>`;
   let h = `<div class="panel cmpp"><div class="ph2">Head to head <button type="button" class="tlink" data-cmpclr="1" style="margin-left:auto;color:var(--mute);font-size:13px;font-family:Inter">clear</button></div><div class="cpt">${hd(A)}<span class="vs">vs</span>${hd(B)}</div>`;
   for (const [lab, fn, d, low] of rows) { const a = fn(A) || 0, b = fn(B) || 0, mx = Math.max(a, b) || 1, wa = a === b ? 0 : (low ? a < b : a > b) ? 1 : 2;
     h += `<div class="cr"><span class="${wa === 1 ? "w" : ""}">${f(a, d)}</span><div class="cb l"><i style="width:${a / mx * 100}%" class="${wa === 1 ? "w" : ""}"></i></div><small>${lab}</small><div class="cb"><i style="width:${b / mx * 100}%" class="${wa === 2 ? "w" : ""}"></i></div><span class="${wa === 2 ? "w" : ""}">${f(b, d)}</span></div>` }
@@ -293,7 +293,7 @@ function vPlayers() {
   if (!rows.length) return h + `<p class="empty">No players match these filters.</p>`;
   const fmt = v => def[3] === 3 ? rBadge(v) : def[3] === 1 ? Math.round(v * 100) + "%" : def[3] === 2 ? v.toFixed(2) : v;
   h += `<div class="scroll"><table class="pt"><thead><tr><th>#</th><th style="text-align:left">Player</th><th>Apps</th><th>G</th><th>A</th><th class="hs">Shots</th>${def[0] === "r" ? "" : `<th>${esc(def[1])}</th>`}</tr></thead><tbody>`;
-  h += rows.map((x, i) => `<tr><td>${i + 1}</td><td class="tn" style="max-width:none"><div class="prow">${pPhoto(x.p)}<div><div><button type="button" class="cmpb" data-cmp="${esc(x.p.id)}" aria-pressed="${cmp.includes(x.p.id)}" aria-label="Compare ${esc(x.p.n)}" title="Compare">⇄</button> ${esc(x.p.n)} ${rBadge(x.p.app >= 3 ? pRating(x.p, league) : null)} ${x.p.inj ? `<span class="inj">${esc(x.p.inj)}</span>` : ""}</div><small style="color:var(--mute)">${esc(tname(x.p.tid))} · ${esc(x.p.pos)}${x.p.age ? " · " + x.p.age : ""}</small></div></div></td><td>${x.p.app}${x.p.sub ? `<small style="color:var(--mute)"> (${x.p.sub})</small>` : ""}</td><td>${x.p.g}</td><td>${x.p.a}</td><td class="hs">${x.p.sh}</td>${def[0] === "r" ? "" : `<td class="pts">${fmt(x.v)}</td>`}</tr>`).join("");
+  h += rows.map((x, i) => `<tr><td>${i + 1}</td><td class="tn" style="max-width:none"><div class="prow">${pPhoto(x.p)}<div><div><button type="button" class="cmpb" data-cmp="${esc(x.p.id)}" aria-pressed="${cmp.includes(x.p.id)}" aria-label="Compare ${esc(x.p.n)}" title="Compare">⇄</button> ${esc(x.p.n)} ${rBadge(x.p.app >= 3 ? pRating(x.p, league) : null, x.p.id)} ${x.p.inj ? `<span class="inj">${esc(x.p.inj)}</span>` : ""}</div><small style="color:var(--mute)">${esc(tname(x.p.tid))} · ${esc(x.p.pos)}${x.p.age ? " · " + x.p.age : ""}</small></div></div></td><td>${x.p.app}${x.p.sub ? `<small style="color:var(--mute)"> (${x.p.sub})</small>` : ""}</td><td>${x.p.g}</td><td>${x.p.a}</td><td class="hs">${x.p.sh}</td>${def[0] === "r" ? "" : `<td class="pts">${fmt(x.v)}</td>`}</tr>`).join("");
   return h + `</tbody></table></div><p class="note">League matches only. Apps in brackets are appearances off the bench. Rate stats need at least 10 shots, 5 appearances or 20 shots faced. <b>Kickwise rating</b> (3 to 10): worked out from this season's league stats per start (goals, assists, shots on target, fouls won, cards, own goals, and for defenders and keepers how few goals their team lets in, plus saves for keepers), then compared with players in the same position in the same league, where 6.6 is average. Few appearances pull a rating toward average. It is not an official match rating.</p>`;
 }
 function vNews() {
@@ -308,6 +308,7 @@ function vModel0() {
   h += `<div class="kpi"><div><b>${(B.total || 0).toLocaleString("en-GB")}</b><span>Played matches the model learns from, since the 2019-20 season</span></div><div><b>${Math.round(m.acc * 100)}%</b><span>Most likely result was correct (guessing "home win" every time: ${Math.round(b.acc * 100)}%)</span></div><div><b>${m.logloss.toFixed(3)}</b><span>Log loss, lower is better (base rates only: ${b.logloss.toFixed(3)})</span></div><div><b>${m.brier.toFixed(3)}</b><span>Brier score, lower is better (base rates: ${b.brier.toFixed(3)})</span></div><div><b>${B.mae.toFixed(2)}</b><span>Average miss on a team's goals, from expected goals</span></div></div>`;
   h += `<p class="note">Every prediction in this test was made only with results from before the match: the model was refitted each week from ${esc(new Date(B.from).toLocaleDateString("en-GB", { month: "long", year: "numeric" }))} on and scored on the next week's matches, the way it is used for real. This season alone: ${Math.round(B.season.acc * 100)}% correct across ${B.season.n.toLocaleString("en-GB")} matches.</p>`;
   h += `<h2 class="sec">When it says 60%, it happens about 60% of the time</h2><div class="cal" aria-label="Calibration chart">` + B.calib.map(c => c.n < 30 ? `<div></div>` : `<div title="${c.n} predictions: said ${pct(c.pred)}, happened ${pct(c.obs)}"><i class="d" style="height:${c.pred * 100}%"></i><i class="h" style="height:${c.n ? c.obs * 100 : 0}%"></i></div>`).join("") + `</div><div class="calx">${B.calib.map(c => `<span>${c.bin * 10}–${c.bin * 10 + 10}%</span>`).join("")}</div><div class="legend"><span><i class="d"></i>Predicted chance</span><span><i class="h"></i>How often it happened</span></div>`;
+  h += learnBlock();
   if (B.bySeason) h += `<h2 class="sec">Accuracy by season</h2><div class="scroll"><table><thead><tr><th style="text-align:left">Season</th><th>Matches</th><th>Correct</th><th>Log loss</th></tr></thead><tbody>` + Object.entries(B.bySeason).map(([k, v]) => `<tr><td class="tn">${esc(k)}</td><td>${v.n.toLocaleString("en-GB")}</td><td>${Math.round(v.acc * 100)}%</td><td>${v.logloss.toFixed(3)}</td></tr>`).join("") + `</tbody></table></div>`;
   h += `<h2 class="sec">Accuracy by competition</h2><div class="scroll"><table><thead><tr><th style="text-align:left">Competition</th><th>Matches</th><th>Correct</th><th>Log loss</th></tr></thead><tbody>` + TF.COMPS.filter(([k]) => B.per[k]).map(([k, n]) => `<tr><td class="tn">${esc(n)}</td><td>${B.per[k].n}</td><td>${Math.round(B.per[k].acc * 100)}%</td><td>${B.per[k].logloss.toFixed(3)}</td></tr>`).join("") + `</tbody></table></div>`;
   const K = DB.mk;
@@ -362,7 +363,7 @@ function vPicksEasy(type) {
     ? `<div class="kpi"><div><b>${Math.round(T2[2] / T2[1] * 100)}%</b><span>Model picks right (${T2[1].toLocaleString("en-GB")} tested)</span></div><div><b>${T[1] ? Math.round(T[2] / T[1] * 100) : 0}%</b><span>Safe picks right, model and bookmakers agree (${T[1].toLocaleString("en-GB")} tested)</span></div><div><b>${Math.round(T2[1] / E.n * 100)}%</b><span>Share of matches that qualify</span></div></div><p class="note">A win-or-draw pick backs the stronger side not to lose. It pays less than a straight win, but it is right far more often. Safe picks need the bookmakers to agree.</p>`
     : `<div class="kpi"><div><b>${Math.round(G1[2] / G1[1] * 100)}%</b><span>Over 1.5 goals picks right (${G1[1].toLocaleString("en-GB")} tested)</span></div><div><b>${G2[1] ? Math.round(G2[2] / G2[1] * 100) : "–"}%</b><span>Under 3.5 goals picks right (${G2[1].toLocaleString("en-GB")} tested)</span></div></div><p class="note">Goal-line picks come from the model's expected goals for both teams. Over 1.5 means at least two goals in the match; under 3.5 means three goals or fewer.</p>`;
   h += `<h2 class="sec">Next 8 days · ${list.length} pick${list.length === 1 ? "" : "s"}</h2>`;
-  h += list.length ? list.map(x => { const c = chanceRight(x.key, x.p); return `<div class="pkw"><button type="button" class="pk" data-m="${esc(x.m.id)}"><span class="lab">${x.lab} <small style="color:${x.safe ? "var(--home)" : "var(--mute)"};font-weight:600">${x.safe ? "· Safe pick" : x.key === "dch" ? "· Model pick, no odds yet" : ""}</small></span><span class="pp">${c ? pct(c.p) : pct(x.p)}</span><small>${minOdds(c ? c.p : x.p)}${c ? `Chance it's right: ${pct(c.p)}, from ${c.n.toLocaleString("en-GB")} similar past picks · ` : ""}${esc(tname(x.m.h))} vs ${esc(tname(x.m.a))} · ${esc(NAME[x.m.c])} · ${esc(dayLabel(new Date(x.m.t)))} ${tfmt.format(new Date(x.m.t))}</small></button>${addBtn(x.m, x.mk)}</div>` }).join("") : `<p class="empty">No match in the next 8 days clears the bar yet.</p>`;
+  h += list.length ? list.map(x => { const c = chanceRight(x.key, x.p); return `<div class="pkw"><button type="button" class="pk" data-m="${esc(x.m.id)}"><span class="lab">${x.lab} <small style="color:${x.safe ? "var(--home)" : "var(--mute)"};font-weight:600">${x.safe ? "· Safe pick" : x.key === "dch" ? "· Model pick, no odds yet" : ""}</small></span><span class="pp"${xa("pk", x.m.id, x.key, x.k ?? "", x.p)}>${c ? pct(c.p) : pct(x.p)}</span><small>${minOdds(c ? c.p : x.p)}${c ? `Chance it's right: ${pct(c.p)}, from ${c.n.toLocaleString("en-GB")} similar past picks · ` : ""}${esc(tname(x.m.h))} vs ${esc(tname(x.m.a))} · ${esc(NAME[x.m.c])} · ${esc(dayLabel(new Date(x.m.t)))} ${tfmt.format(new Date(x.m.t))}</small></button>${addBtn(x.m, x.mk)}</div>` }).join("") : `<p class="empty">No match in the next 8 days clears the bar yet.</p>`;
   return h + `<p class="note">The big number on each pick is its chance of being right: how often past picks with the same confidence actually came true, not just what the model says. Picks are a guide for fun, not betting advice.</p>`;
 }
 function vPicks() {
@@ -386,7 +387,7 @@ function vPicks() {
   if (S) h += `<div class="kpi"><div><b>${Math.round(S[2] / S[1] * 100)}%</b><span>Safe picks right: the model and the bookmakers agree, both at ${Math.round(th * 100)}% or more (${S[1].toLocaleString("en-GB")} tested)</span></div><div><b>${Math.round(MT[2] / MT[1] * 100)}%</b><span>Model picks right when the Elo model agrees, for games with no odds yet (${MT[1].toLocaleString("en-GB")} tested)</span></div><div><b>${Math.round(S[1] / K.n * 100)}%</b><span>Share of matches that become a safe pick</span></div></div>`;
   h += `<p class="note">A safe pick needs two independent opinions to agree: Kickwise's model and the bookmakers' prices (margin removed) both give the same result at least ${Math.round(th * 100)}%. When a match has no odds yet, it becomes a model pick only if the separate Elo model also gives the same team at least ${Math.round(th * 100)}%; that double check added about 1 point of accuracy in testing. A higher bar means fewer picks but more of them right. Tested on ${K ? K.n.toLocaleString("en-GB") : ""} matches with clean pre-match odds, each predicted only from earlier results.</p>`;
   h += `<h2 class="sec">Next 8 days · ${up.filter(x => x.safe).length} safe, ${up.filter(x => !x.safe).length} model only</h2><button type="button" class="star sharebtn" data-share="picks">Share top picks as an image</button>`;
-  h += up.length ? up.map(x => `<div class="pkw"><button type="button" class="pk" data-m="${esc(x.m.id)}"><span class="lab">${pickLabel(x.m, x.k)} <small style="color:${x.safe ? "var(--home)" : "var(--mute)"};font-weight:600">${x.safe ? "· Safe pick" : "· Model pick, no odds yet"}</small></span><span class="pp">${x.cp ? pct(x.cp.p) : pct(x.p)}</span><small>${minOdds(x.cp ? x.cp.p : x.p)}${x.cp ? `Chance it's right: ${pct(x.cp.p)}, from ${x.cp.n.toLocaleString("en-GB")} similar past picks · ` : ""}${esc(tname(x.m.h))} vs ${esc(tname(x.m.a))} · ${esc(NAME[x.m.c])} · ${esc(dayLabel(new Date(x.m.t)))} ${tfmt.format(new Date(x.m.t))}${lgRate(x.m.c) ? ` · ${esc(NAME[x.m.c])} picks ${Math.round(lgRate(x.m.c)[1] / lgRate(x.m.c)[0] * 100)}% right in tests` : ""}</small></button>${addBtn(x.m, ["H", "D", "A"][x.k])}</div>`).join("") : `<p class="empty">No match in the next 8 days clears the bar yet.</p>`;
+  h += up.length ? up.map(x => `<div class="pkw"><button type="button" class="pk" data-m="${esc(x.m.id)}"><span class="lab">${pickLabel(x.m, x.k)} <small style="color:${x.safe ? "var(--home)" : "var(--mute)"};font-weight:600">${x.safe ? "· Safe pick" : "· Model pick, no odds yet"}</small></span><span class="pp"${xa("pk", x.m.id, x.safe ? "safeWin" : "win", x.k, x.p)}>${x.cp ? pct(x.cp.p) : pct(x.p)}</span><small>${minOdds(x.cp ? x.cp.p : x.p)}${x.cp ? `Chance it's right: ${pct(x.cp.p)}, from ${x.cp.n.toLocaleString("en-GB")} similar past picks · ` : ""}${esc(tname(x.m.h))} vs ${esc(tname(x.m.a))} · ${esc(NAME[x.m.c])} · ${esc(dayLabel(new Date(x.m.t)))} ${tfmt.format(new Date(x.m.t))}${lgRate(x.m.c) ? ` · ${esc(NAME[x.m.c])} picks ${Math.round(lgRate(x.m.c)[1] / lgRate(x.m.c)[0] * 100)}% right in tests` : ""}</small></button>${addBtn(x.m, ["H", "D", "A"][x.k])}</div>`).join("") : `<p class="empty">No match in the next 8 days clears the bar yet.</p>`;
   if (P.byLeague) {
     const rows = TF.COMPS.map(([c, n]) => ({ c, n, v: lgRate(c) })).filter(r => r.v).sort((a, b) => b.v[1] / b.v[0] - a.v[1] / a.v[0]);
     h += `<h2 class="sec">Most reliable competitions at this bar</h2><div class="scroll"><table><thead><tr><th style="text-align:left">Competition</th><th>Picks tested</th><th>Right</th></tr></thead><tbody>${rows.map(r => `<tr><td style="text-align:left">${esc(r.n)}</td><td>${r.v[0].toLocaleString("en-GB")}</td><td>${Math.round(r.v[1] / r.v[0] * 100)}%</td></tr>`).join("")}</tbody></table></div><p class="note">LaLiga and the Champions League were above average in both halves of the test. Gaps of a few points between the others can be luck, so use this as a guide, not a rule.</p>`;
@@ -446,7 +447,7 @@ function matrix(p) {
   const g = {}; for (const [x, y, v] of p.grid) g[x + "-" + y] = v;
   const mx = Math.max(...p.grid.map(x => x[2]));
   let h = `<div class="mx"><div class="hd"></div>${[0, 1, 2, 3, 4, "5+"].map(x => `<div class="hd">${x}</div>`).join("")}`;
-  for (let i = 0; i < 6; i++) { h += `<div class="hd">${i === 5 ? "5+" : i}</div>`; for (let j = 0; j < 6; j++) { let v = 0; for (const [x, y, q] of p.grid) if ((i < 5 ? x === i : x >= 5) && (j < 5 ? y === j : y >= 5)) v += q; const c = i > j ? "var(--home)" : i < j ? "var(--away)" : "var(--draw)"; h += `<div style="background:color-mix(in srgb, ${c} ${Math.round(v / mx * 80)}%, transparent)">${v >= 0.005 ? Math.round(v * 100) : ""}</div>` } }
+  for (let i = 0; i < 6; i++) { h += `<div class="hd">${i === 5 ? "5+" : i}</div>`; for (let j = 0; j < 6; j++) { let v = 0; for (const [x, y, q] of p.grid) if ((i < 5 ? x === i : x >= 5) && (j < 5 ? y === j : y >= 5)) v += q; const c = i > j ? "var(--home)" : i < j ? "var(--away)" : "var(--draw)"; h += `<div${i < 5 && j < 5 && v >= 0.005 && openM() ? xa("s", openM().id, i, j) : ""} style="background:color-mix(in srgb, ${c} ${Math.round(v / mx * 80)}%, transparent)">${v >= 0.005 ? Math.round(v * 100) : ""}</div>` } }
   return h + `</div><p class="note">Rows: ${esc(team(openM().h)[0])} goals. Columns: ${esc(team(openM().a)[0])} goals. Numbers are % chances.</p>`;
 }
 const openM = () => DB.matches.find(x => x.id === openId);
@@ -458,12 +459,12 @@ function predTab(m) {
   }
   if (!canPredict(m)) return `<p class="empty">No prediction for this match.</p>`;
   const p = pred(m), live = m.s === "in";
-  let h = `<h3>${live ? "Live win probability" : "Win probability"}</h3>${probBar(p.p, 1)}<div class="prob"><div><b style="color:var(--home)">${pct(p.p[0])}</b><span>${esc(tname(m.h))}</span></div><div><b>${pct(p.p[1])}</b><span>Draw</span></div><div><b style="color:var(--away)">${pct(p.p[2])}</b><span>${esc(tname(m.a))}</span></div></div>`;
+  let h = `<h3>${live ? "Live win probability" : "Win probability"}</h3>${probBar(p.p, 1)}<div class="prob"><div${xa("r", m.id, 0)}><b style="color:var(--home)">${pct(p.p[0])}</b><span>${esc(tname(m.h))}</span></div><div${xa("r", m.id, 1)}><b>${pct(p.p[1])}</b><span>Draw</span></div><div${xa("r", m.id, 2)}><b style="color:var(--away)">${pct(p.p[2])}</b><span>${esc(tname(m.a))}</span></div></div><p class="note xhint">Tap any number to see why.</p>`;
   h += whyBlock(m);
   if (p.blended) h += `<table class="cmp" style="margin-top:10px"><tr><th></th><th>Home</th><th>Draw</th><th>Away</th></tr><tr><td>Goals model</td><td>${pct(p.model[0])}</td><td>${pct(p.model[1])}</td><td>${pct(p.model[2])}</td></tr><tr><td>Bookmaker, margin removed</td><td>${pct(p.market[0])}</td><td>${pct(p.market[1])}</td><td>${pct(p.market[2])}</td></tr><tr><td><b>Kickwise (blend)</b></td><td><b>${pct(p.p[0])}</b></td><td><b>${pct(p.p[1])}</b></td><td><b>${pct(p.p[2])}</b></td></tr></table>`;
   else if (!live) h += `<p class="note">No bookmaker odds for this match yet, so this combines Kickwise's two models only.</p>`;
   if (m.lx) h += `<p class="note">Adjusted for today's lineups: ${esc(tname(m.h))} are missing about ${m.lx[0].toFixed(1)} of their regular starters, ${esc(tname(m.a))} about ${m.lx[1].toFixed(1)}.</p>`;
-  h += `<h3>Goals</h3><div class="kv"><div><b>${p.lh.toFixed(2)}</b><span>${esc(tname(m.h))} expected goals</span></div><div><b>${p.la.toFixed(2)}</b><span>${esc(tname(m.a))} expected goals</span></div><div><b>${pct(p.o15)}</b><span>Over 1.5 goals</span></div><div><b>${pct(p.o25)}</b><span>Over 2.5 goals</span></div><div><b>${pct(p.o35)}</b><span>Over 3.5 goals</span></div><div><b>${pct(p.btts)}</b><span>Both teams score</span></div><div><b>${pct(p.csH)}</b><span>${esc(tname(m.h))} clean sheet</span></div><div><b>${pct(p.csA)}</b><span>${esc(tname(m.a))} clean sheet</span></div></div>`;
+  h += `<h3>Goals</h3><div class="kv"><div${xa("g", m.id, "xgH")}><b>${p.lh.toFixed(2)}</b><span>${esc(tname(m.h))} expected goals</span></div><div${xa("g", m.id, "xgA")}><b>${p.la.toFixed(2)}</b><span>${esc(tname(m.a))} expected goals</span></div><div${xa("g", m.id, "o15")}><b>${pct(p.o15)}</b><span>Over 1.5 goals</span></div><div${xa("g", m.id, "o25")}><b>${pct(p.o25)}</b><span>Over 2.5 goals</span></div><div${xa("g", m.id, "o35")}><b>${pct(p.o35)}</b><span>Over 3.5 goals</span></div><div${xa("g", m.id, "btts")}><b>${pct(p.btts)}</b><span>Both teams score</span></div><div${xa("g", m.id, "csH")}><b>${pct(p.csH)}</b><span>${esc(tname(m.h))} clean sheet</span></div><div${xa("g", m.id, "csA")}><b>${pct(p.csA)}</b><span>${esc(tname(m.a))} clean sheet</span></div></div>`;
   h += builderBlock(m);
   h += `<h3>Every scoreline</h3>` + matrix(p);
   return h;
@@ -517,7 +518,7 @@ function teamSheet(id) {
   h += teamAnalytics(id);
   if (nx.length) h += `<h3>Next matches</h3>` + nx.map(line).join("");
   if (res.length) h += `<h3>Recent results</h3>` + res.map(line).join("");
-  if (top.length) h += `<h3>Top players this league season</h3><table class="cmp"><tr><th style="text-align:left">Player</th><th>Apps</th><th>G</th><th>A</th><th>Shots</th></tr>${top.map(p => `<tr><td><div class="prow">${pPhoto(p)}<span>${esc(p.n)} ${rBadge(p.app >= 3 ? pRating(p, l) : null)} <small style="color:var(--mute)">${esc(p.pos)}</small></span></div></td><td>${p.app}</td><td>${p.g}</td><td>${p.a}</td><td>${p.sh}</td></tr>`).join("")}</table>`;
+  if (top.length) h += `<h3>Top players this league season</h3><table class="cmp"><tr><th style="text-align:left">Player</th><th>Apps</th><th>G</th><th>A</th><th>Shots</th></tr>${top.map(p => `<tr><td><div class="prow">${pPhoto(p)}<span>${esc(p.n)} ${rBadge(p.app >= 3 ? pRating(p, l) : null, p.id)} <small style="color:var(--mute)">${esc(p.pos)}</small></span></div></td><td>${p.app}</td><td>${p.g}</td><td>${p.a}</td><td>${p.sh}</td></tr>`).join("")}</table>`;
   if (inj.length) h += `<h3>Injury list</h3><p class="note">${inj.map(p => esc(p.n) + " (" + esc(p.inj) + ")").join(", ")}</p>`;
   $("sheet").innerHTML = h + `</div>`; if (!$("sheet").open) $("sheet").showModal(); $("sheet").scrollTop = 0;
 }
@@ -817,6 +818,109 @@ function previewTab(m, s) {
   if (sh && sa) h += `<h3>Numbers to know</h3><div class="scroll"><table class="cmp"><tr><th>${esc(H)}</th><th></th><th>${esc(A)}</th></tr>${[["Points per game", x => x.ppg.toFixed(2)], ["Scored per game", x => x.gf.toFixed(2)], ["Conceded per game", x => x.ga.toFixed(2)], ["Clean sheets", x => pct(x.cs)], ["Both teams scored", x => pct(x.bt)], ["Over 2.5 goals", x => pct(x.o25)]].map(([k, f]) => `<tr><td>${f(sh)}</td><th>${k}</th><td>${f(sa)}</td></tr>`).join("")}</table></div>`;
   return h + `<p class="note">Written automatically from ESPN data and Kickwise's model. All competitions this season unless stated.</p></div>`;
 }
+/* ---------- tap-to-explain: every probability and stat opens a plain-language "why" ---------- */
+const xa = (...a) => ` data-x="${esc(a.map(v => encodeURIComponent(String(v))).join(":"))}" tabindex="0" role="button"`;
+function calibLine(p) {
+  const C = DB.bt && DB.bt.calib; if (!C) return "";
+  const b = C.find(c => c.bin === Math.min(9, Math.floor(p * 10)));
+  return b && b.n >= 30 ? `<p class="xcal">Track record: across ${b.n.toLocaleString("en-GB")} past predictions in the ${b.bin * 10}–${b.bin * 10 + 10}% range, Kickwise said ${pct(b.pred)} on average and it happened ${pct(b.obs)} of the time.</p>` : "";
+}
+const xRow = (k, v, note) => `<tr><td>${k}</td><td><b>${v}</b></td>${note != null ? `<td class="xn">${note}</td>` : ""}</tr>`;
+function xResult(m, k) {
+  const p = pred(m), H = tname(m.h), A = tname(m.a), lab = k === 0 ? `${esc(H)} to win` : k === 2 ? `${esc(A)} to win` : "a draw", e = ELO[m.id];
+  let h = `<h3>Why ${pct(p.p[k])} for ${lab}</h3>`;
+  h += `<p>The number is built in layers. First, a goals model turns each team's attack and defence ratings (plus home advantage) into expected goals: ${esc(H)} ${p.lh.toFixed(2)}, ${esc(A)} ${p.la.toFixed(2)}. Every possible scoreline gets a chance, and adding up the scorelines where ${k === 1 ? "the teams finish level" : "this side wins"} gives the goals model's number.</p>`;
+  if (m.s === "in") h += `<p>The game is live, so only the time left is simulated on top of the current ${m.hs}–${m.as}.</p>`;
+  h += `<table class="xt">${xRow("Goals model", pct(p.dc[k]), "from expected goals")}${e ? xRow("Elo model", pct(e[k]), "results only, 30% weight") : ""}${xRow("Kickwise model", pct(p.model[k]), "the two combined")}${p.market ? xRow("Bookmakers", pct(p.market[k]), `margin removed, ${Math.round((M.w || 0.9) * 100)}% weight`) : ""}${xRow("<b>Final</b>", pct(p.p[k]))}</table>`;
+  if (m.s === "pre") {
+    const { F } = whyFactors(m), up = F.filter(f => f.w > 0.05 && f.side === k), down = F.filter(f => f.w > 0.05 && f.side !== k && f.side !== 1);
+    if (up.length) h += `<h4>Pushing it up</h4><ul>${up.map(f => `<li><b>${f.k}:</b> ${f.txt}</li>`).join("")}</ul>`;
+    if (down.length) h += `<h4>Holding it down</h4><ul>${down.map(f => `<li><b>${f.k}:</b> ${f.txt}</li>`).join("")}</ul>`;
+    const pk = pickOf(m); if (pk.k === k && pk.p >= 0.5) { const c = chanceRight("win", pk.p); if (c) h += `<p class="xcal">As a pick: similar winner picks were right ${pct(c.p)} of the time (${c.n.toLocaleString("en-GB")} tested).</p>` }
+  }
+  return h + calibLine(p.p[k]);
+}
+function xGoals(m, key) {
+  const p = pred(m), H = tname(m.h), A = tname(m.a), sh = seasonSplit(m.h), sa = seasonSplit(m.a), rh = rating(m.h, m.c), ra = rating(m.a, m.c);
+  const L = { o15: ["over 1.5 goals", p.o15, "o25"], o25: ["over 2.5 goals", p.o25, "o25"], o35: ["over 3.5 goals", p.o35, "o25"], btts: ["both teams to score", p.btts, "bt"], csH: [`a ${H} clean sheet`, p.csH, "cs"], csA: [`a ${A} clean sheet`, p.csA, "cs"], xgH: [`${H}'s expected goals`, p.lh], xgA: [`${A}'s expected goals`, p.la] }[key];
+  if (!L) return "";
+  const isXG = key.startsWith("xg"), v = isXG ? L[1].toFixed(2) : pct(L[1]);
+  let h = `<h3>Why ${v} for ${esc(L[0])}</h3>`;
+  h += `<p>${esc(H)} score about ${rh.gf.toFixed(2)} and concede ${rh.ga.toFixed(2)} a game against an average side; ${esc(A)} ${ra.gf.toFixed(2)} and ${ra.ga.toFixed(2)}. Matching one side's attack against the other's defence, plus home advantage${m.lx ? ", missing starters" : ""} and the league's scoring level, gives expected goals of ${p.lh.toFixed(2)} for ${esc(H)} and ${p.la.toFixed(2)} for ${esc(A)}.</p>`;
+  if (!isXG) h += `<p>From those, the model works out the chance of every scoreline from 0–0 to 10–10 and adds up the ones where ${esc(L[0])} happens.</p>`;
+  else h += `<p>Ratings learn from goals (60%) and shots on target (40%), so a team that creates chances but hasn't finished them still gets credit. Recent games count more.</p>`;
+  if (sh && sa && L[2]) {
+    const f = { o25: x => x.o25, bt: x => x.bt, cs: x => x.cs }[L[2]];
+    const nm = L[2] === "o25" ? "games over 2.5 goals" : L[2] === "bt" ? "games where both scored" : "clean sheets";
+    h += `<table class="xt">${xRow(esc(H) + ", " + nm, pct(f(sh)), sh.n + " games")}${xRow(esc(A) + ", " + nm, pct(f(sa)), sa.n + " games")}${L[2] === "cs" ? xRow(esc(key === "csH" ? A : H) + " failed to score", pct((key === "csH" ? sa : sh).fts), "") : ""}</table><p class="note">This season, all competitions. The model's number can differ from these raw rates because it adjusts for the strength of each opponent.</p>`;
+  }
+  if (key === "o15") { const c = chanceRight("o15", p.o15); if (c) h += `<p class="xcal">Over 1.5 picks at this level were right ${pct(c.p)} of the time (${c.n.toLocaleString("en-GB")} tested).</p>` }
+  return h + (isXG ? "" : calibLine(L[1]));
+}
+function xScore(m, i, j) {
+  const p = pred(m), H = tname(m.h), A = tname(m.a), g = p.grid.find(x => x[0] === i && x[1] === j), v = g ? g[2] : 0;
+  const pois = (k, l) => Math.exp(-l) * Math.pow(l, k) / [1, 1, 2, 6, 24, 120][k];
+  return `<h3>Why ${pct(v)} for ${i}–${j}</h3><p>With ${esc(H)} expected to score ${p.lh.toFixed(2)} and ${esc(A)} ${p.la.toFixed(2)}, the chance ${esc(H)} score exactly ${i} is about ${pct(pois(i, p.lh))} and ${esc(A)} exactly ${j} about ${pct(pois(j, p.la))}. Multiplying them gives the scoreline's chance, with a small correction that makes 0–0, 1–0, 0–1 and 1–1 a little more or less likely, because real games end that way slightly differently than pure chance predicts.</p><p>${v > 0 ? `That's roughly 1 in ${Math.max(1, Math.round(1 / v))} games like this one.` : ""} Even the most likely exact score usually happens less than 15% of the time.</p>`;
+}
+function xPick(m, key, k, pv) {
+  const c = chanceRight(key, +pv), lab = key === "dch" || key === "safeDc" ? "win or draw" : key.startsWith("o") || key === "u35" ? "goal line" : "winner";
+  let h = `<h3>Why this ${lab} pick shows ${pct(c ? c.p : +pv)}</h3>`;
+  h += `<p>The model gives this outcome ${pct(+pv)}. But what matters for a pick is how often picks like it actually came true, so Kickwise looks up every past pick with a similar model chance${key.startsWith("safe") ? " where the bookmakers agreed" : ""}.</p>`;
+  if (c) h += `<p class="xcal">${c.n.toLocaleString("en-GB")} similar past picks, ${pct(c.p)} were right. That's the number shown. The fair odds are ${(1 / c.p).toFixed(2)}: lower bookmaker odds than that mean the price is worse than the tested chance.</p>`;
+  if (key.startsWith("safe")) h += `<p><b>Safe pick</b> means two independent views agree: Kickwise's model and the bookmakers' prices (margin removed) both make this the likely outcome above the bar.</p>`;
+  h += `<p>Tests show hit rate isn't profit: across tested seasons, even safe picks lost a little money at typical prices.</p>`;
+  return h + (m && k !== "" && !isNaN(+k) && canPredict(m) && m.s === "pre" ? xResultFactors(m, +k) : "");
+}
+function xResultFactors(m, k) { const { F } = whyFactors(m), up = F.filter(f => f.w > 0.05 && f.side === k); return up.length ? `<h4>What backs it</h4><ul>${up.map(f => `<li><b>${f.k}:</b> ${f.txt}</li>`).join("")}</ul>` : "" }
+function rateParts(p, l) {
+  const n = p.app, s = Math.max(n - (p.sub || 0) * 0.6, 1), d = x => (x || 0) / n, row = (DB.tables[l] || []).find(r => r.id === p.tid), def = 1.35 - (row && row.gp ? row.ga / row.gp : 1.35);
+  return p.pos === "G" ? [["Saves", 0.15 * d(p.sv)], ["Goals conceded", -0.45 * (d(p.gc) - 1.35)], ["Red cards", -d(p.rc)], ["Own goals", -0.6 * d(p.og)]]
+    : [["Goals", 1.3 * d(p.g)], ["Assists", 0.9 * d(p.a)], ["Shots on target", 0.2 * d(p.sot)], ["Other shots", 0.05 * d(p.sh - p.sot)], ["Fouls won", 0.08 * d(p.fs)], ["Fouls committed", -0.06 * d(p.fc)], ["Yellow cards", -0.25 * d(p.yc)], ["Red cards", -1.2 * d(p.rc)], ["Own goals", -0.6 * d(p.og)], ["Team defence", (p.pos === "D" ? 0.7 : p.pos === "M" ? 0.35 : 0.15) * def]].map(x => [x[0], x[1] * s / (s + 4)]).concat([]).map(x => x);
+}
+function xRating(pid) {
+  const p = findP(pid); if (!p) return "";
+  const l = leagueOf(p), r = pRating(p, l), parts = rateParts(p, l).filter(x => Math.abs(x[1]) >= 0.005).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+  const pos = { G: "goalkeepers", D: "defenders", M: "midfielders", F: "forwards" }[p.pos] || "players";
+  return `<h3>Why ${esc(p.n)} is rated ${r.toFixed(1)}</h3><p>Kickwise rates every player from this season's ${esc(NAME[l])} stats, per appearance, then compares them with other ${pos} in the same league, where 6.6 is average. ${p.app} appearance${p.app === 1 ? "" : "s"}${p.sub ? ` (${p.sub} off the bench)` : ""}; fewer starts pull a rating toward average.</p><table class="xt">${parts.map(([k, v]) => xRow(k, (v >= 0 ? "+" : "") + v.toFixed(2), v >= 0 ? "lifts" : "lowers")).join("")}</table><p class="note">Points per appearance before comparing with other ${pos}. ESPN's free data has no passing or tackling numbers, so creative and defensive work off the ball is only partly captured.</p>`;
+}
+function xForecast(id, lab, v) {
+  const S = sims[league], r = S && S.res.find(x => x.id === id), row = (DB.tables[league] || []).find(x => x.id === id), rt = rating(id, league);
+  if (!r) return "";
+  return `<h3>Why ${pct(+v)}: ${esc(tname(id))}, ${esc(lab)}</h3><p>Kickwise played out the remaining ${S.n} matches 10,000 times. In each run every game is decided by the same model that gives match probabilities, and each team's strength is nudged at random because ratings are never certain. ${esc(tname(id))} finished ${esc(lab.toLowerCase())} in ${pct(+v)} of those seasons.</p><table class="xt">${xRow("Points now", row ? row.pts : "–")}${xRow("Projected final points", r.pts.toFixed(1))}${xRow("Expected scored per game", rt.gf.toFixed(2))}${xRow("Expected conceded per game", rt.ga.toFixed(2))}</table>`;
+}
+function explainOpen(code) {
+  const a = code.split(":").map(decodeURIComponent), t = a[0];
+  const m = a[1] && DB.matches.find(x => x.id === a[1]);
+  let h = "";
+  try {
+    if (t === "r" && m) h = xResult(m, +a[2]);
+    else if (t === "g" && m) h = xGoals(m, a[2]);
+    else if (t === "s" && m) h = xScore(m, +a[2], +a[3]);
+    else if (t === "pk") h = xPick(m, a[2], a[3], a[4]);
+    else if (t === "pr") h = xRating(a[1]);
+    else if (t === "f") h = xForecast(a[1], a[2], a[3]);
+  } catch (e) { h = "" }
+  if (!h) return;
+  const d = $("tip"); d.innerHTML = `<button class="x" type="button" data-tipclose aria-label="Close">×</button><div class="xb">${playw(h)}<p class="note xfoot">18+. Estimates, not guarantees.</p></div>`;
+  if (!d.open) d.showModal(); d.scrollTop = 0;
+}
+
+/* ---------- learning over time (Model tab) ---------- */
+function learnBlock() {
+  const B = DB.bt, BM = B.byMonth || [], H = DB.hist || [], T = DB.tune || [];
+  let h = `<h2 class="sec">Learning every day</h2><p class="note" style="max-width:75ch">Every morning Kickwise downloads the latest results, re-learns every team's ratings from ${(B.total || 0).toLocaleString("en-GB")}+ games and re-runs its accuracy test. Once a week it also tries small changes to its own settings on the last 12 months of games and keeps a change only if it predicts better.</p>`;
+  if (BM.length >= 3) {
+    const W = 640, Hh = 180, pad = 28, xs = i => pad + i * (W - 2 * pad) / (BM.length - 1), lo = 0.44, hi = 0.62, ys = v => Hh - 20 - (Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo) * (Hh - 40);
+    const roll = BM.map((r, i) => { const w = BM.slice(Math.max(0, i - 2), i + 1); const n = w.reduce((a, x) => a + x[1], 0); return w.reduce((a, x) => a + x[2] * x[1], 0) / n });
+    const line = arr => arr.map((v, i) => `${i ? "L" : "M"}${xs(i).toFixed(1)},${ys(v).toFixed(1)}`).join("");
+    const yr = BM.map((r, i) => [r[0], i]).filter(([k]) => k.endsWith("-08"));
+    h += `<div class="panel"><div class="ph2">Right result, month by month <small>walk-forward test</small></div><svg viewBox="0 0 ${W} ${Hh}" class="lchart" role="img" aria-label="Monthly accuracy chart">${[0.45, 0.5, 0.55, 0.6].map(v => `<line x1="${pad}" x2="${W - pad}" y1="${ys(v)}" y2="${ys(v)}" class="gl"/><text x="2" y="${ys(v) + 4}" class="gt">${Math.round(v * 100)}%</text>`).join("")}${yr.map(([k, i]) => `<text x="${xs(i)}" y="${Hh - 4}" class="gt" text-anchor="middle">${k.slice(0, 4)}</text>`).join("")}<path d="${line(BM.map(r => r[2]))}" class="lraw"/><path d="${line(roll)}" class="lroll"/></svg><p class="note" style="margin:6px 0 0">Thin line: each month. Gold line: 3-month average. Monthly numbers swing because a month has only a few hundred games.</p></div>`;
+  }
+  if (H.length) h += `<div class="scroll"><table><thead><tr><th style="text-align:left">Day</th><th>Games learned from</th><th>This season right</th><th>Log loss</th></tr></thead><tbody>${H.slice(-10).reverse().map(e => `<tr><td class="tn">${esc(e.d)}</td><td>${e.games.toLocaleString("en-GB")}</td><td>${pct(e.acc)}</td><td>${e.ll.toFixed(3)}</td></tr>`).join("")}</tbody></table></div>`;
+  if (T.length) h += `<h3>Weekly self-tune</h3>` + T.slice(-6).reverse().map(t => `<p class="note"><b>${esc(t.d)}:</b> ${t.change ? `kept <b>${esc(t.change)}</b>, log loss ${t.before.ll.toFixed(4)} → ${t.after.ll.toFixed(4)}, right ${(t.before.acc * 100).toFixed(1)}% → ${(t.after.acc * 100).toFixed(1)}%` : `tried ${t.tried} changes on ${t.n.toLocaleString("en-GB")} games, none beat the current settings (log loss ${t.before.ll.toFixed(4)}), so nothing changed`}.</p>`).join("");
+  else h += `<p class="note">The first weekly self-tune runs on Sunday.</p>`;
+  return h;
+}
 /* ---------- feedback: bug reports and ideas ---------- */
 // where reports go: a Formspree form id (formspree.io/f/<id>); empty = GitHub issue fallback
 const FEEDBACK = { formspree: "", repo: "psyh0-code/psyh0-code.github.io" };
@@ -901,6 +1005,8 @@ function vBets() {
 }
 /* ---------- events ---------- */
 document.addEventListener("click", e => {
+  const xe = e.target.closest("[data-x]"); if (xe && DB && M) { e.preventDefault(); e.stopPropagation(); explainOpen(xe.dataset.x); return }
+  if (e.target.closest("[data-tipclose]")) { $("tip").close(); return }
   const b = e.target.closest("[data-l],[data-seg],[data-m],[data-close],[data-team],[data-mt],[data-fav],[data-add],[data-del],[data-delbet],[data-share],[data-cmp],[data-cmpclr],#refresh,#search,#fb,[data-fbk],[data-fbopen],[data-cfav],#openslip,#clearslip,#trackbet"); if (!b) return;
   if (b.dataset.add) { const [mid, k] = b.dataset.add.split("|"), i = slip.findIndex(l => l.mid === mid && l.k === k); if (i >= 0) slip.splice(i, 1); else slip.push({ mid, k }); saveSlip(); b.setAttribute("aria-pressed", i < 0); slipBar(); return }
   if (b.dataset.del) { const [mid, k] = b.dataset.del.split("|"); slip = slip.filter(l => !(l.mid === mid && l.k === k)); saveSlip(); slipBar(); builderSheet(); return }
@@ -939,6 +1045,8 @@ document.addEventListener("change", e => {
   render();
 });
 $("sheet").addEventListener("click", e => { if (e.target === $("sheet")) $("sheet").close() });
+$("tip").addEventListener("click", e => { if (e.target === $("tip")) $("tip").close() });
+document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.dataset && e.target.dataset.x) { e.preventDefault(); explainOpen(e.target.dataset.x) } });
 $("sheet").addEventListener("close", () => { openId = null });
 addEventListener("hashchange", () => { render(); scrollTo(0, 0); if (tab() === "players") players() });
 async function players() { if (live && !rosterDone[league]) { await liveRosters(league); if (tab() === "players") render() } }
@@ -966,6 +1074,6 @@ try { if ("serviceWorker" in navigator && location.protocol === "https:" && !/cl
 (async () => {
   render();
   try { DB = await loadSnapshot() } catch (e) { $("view").innerHTML = `<p class="empty">Couldn't load the app's data. Check your connection and reload.</p>`; return }
-  unpackX(); TF.prep(DB.matches); TF.motivation(DB.matches); ELO = TF.elo(DB.matches).p; refit(true); doneSig = doneSignature(); render(); go();
+  if (DB.bt && DB.bt.params) Object.assign(TF.DEF, DB.bt.params); unpackX(); TF.prep(DB.matches); TF.motivation(DB.matches); ELO = TF.elo(DB.matches).p; refit(true); doneSig = doneSignature(); render(); go();
 })();
 }

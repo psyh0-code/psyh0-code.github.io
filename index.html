@@ -33,6 +33,13 @@ header{background:var(--top);color:#eef3f8;position:sticky;top:0;z-index:5;box-s
 .pteam{border-top:1px solid var(--line);padding-top:12px;margin-top:14px}.ptitle{display:flex;align-items:center;gap:8px;font-size:16px}.ptitle small{color:var(--mute);margin-left:auto;font-size:12px}
 .lastg{display:grid;gap:4px;font-size:13px}.lastg small{color:var(--mute)}
 .fr{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:5px;font-size:11px;font-weight:800;color:#0b0b0d}.fr.W{background:#3ecf8e}.fr.D{background:#9aa3ad}.fr.L{background:#e5654b}
+.tip{width:min(480px,92vw);max-height:82vh;border:1px solid color-mix(in srgb,var(--acc) 35%,transparent)!important}.tip .x{position:sticky;top:0;float:right;margin:6px 6px 0 0;background:none;border:0;color:var(--ink);font-size:24px;width:44px;height:44px;z-index:1}
+.xb{padding:6px 18px 16px}.xb h3{margin:14px 40px 8px 0;font-size:18px;color:var(--acc)}.xb h4{margin:14px 0 4px;font-size:14px}.xb p,.xb li{font-size:14px;line-height:1.55}.xb ul{padding-left:18px;margin:4px 0}
+.xt{width:100%;border-collapse:collapse;margin:8px 0;font-size:13.5px}.xt td{padding:6px 4px;border-top:1px solid var(--line)}.xt td:first-child{text-align:left}.xt td:nth-child(2){text-align:right;white-space:nowrap;padding-left:10px}.xt .xn{color:var(--mute);font-size:12px;text-align:right}
+.xcal{border-left:3px solid var(--acc);padding:6px 10px;background:color-mix(in srgb,var(--acc) 7%,transparent);border-radius:0 8px 8px 0}.xfoot{margin-top:12px}
+[data-x]{cursor:help;text-decoration:underline dotted color-mix(in srgb,currentColor 45%,transparent);text-underline-offset:3px}[data-x]:hover{color:var(--acc)}
+.prob [data-x],.kv [data-x],.mx [data-x],.heat[data-x]{text-decoration:none}.prob>div[data-x]:hover,.kv>div[data-x]:hover{outline:1px solid color-mix(in srgb,var(--acc) 45%,transparent);border-radius:10px}.mx div[data-x]:hover{outline:1px solid var(--acc)}
+.lchart{width:100%;height:auto;display:block}.lchart .gl{stroke:var(--line);stroke-width:1}.lchart .gt{fill:var(--mute);font-size:11px}.lchart .lraw{fill:none;stroke:var(--mute);stroke-width:1.2;opacity:.6}.lchart .lroll{fill:none;stroke:var(--acc);stroke-width:2.6}
 .whyp{margin:14px 0}.whyh{font-size:15px;line-height:1.5;margin:0 0 12px}
 .why{padding:10px 0;border-top:1px solid var(--line)}.why p{margin:6px 0 0;font-size:13.5px;line-height:1.5;color:var(--ink)}
 .wk{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.wk b{font-size:14px}
@@ -370,6 +377,7 @@ dialog::backdrop{background:#02060cd9}
 </header>
 <main class="wrap" id="view"><div id="loadmsg" class="skel" aria-label="Loading match data" role="status"><p class="note" id="loadtxt" style="margin:0">Loading match data…</p><i></i><i></i><i></i><i></i></div></main>
 <dialog id="sheet"></dialog>
+<dialog id="tip" class="tip"></dialog>
 <div id="slipbar" hidden></div>
 <script src="core.js"></script>
 <script src="app.js"></script>
