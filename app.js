@@ -117,7 +117,8 @@ function card(m) {
   let pb = "";
   if (canPredict(m)) { const p = pred(m).p; pb = probBar(p) + `<div class="pl"><span${xa("r", m.id, 0)}>Home <b>${pct(p[0])}</b></span><span${xa("r", m.id, 1)}>Draw <b>${pct(p[1])}</b></span><span${xa("r", m.id, 2)}>Away <b>${pct(p[2])}</b></span></div>` }
   let tag = "";
-  if (pre && canPredict(m)) { const pk = pickOf(m); if (pk.p >= 0.55) tag = `<span class="ptag">Pick: ${pk.k === 1 ? "Draw" : esc(tname(pk.k === 0 ? m.h : m.a))} ${pct(pk.p)}</span>` }
+  if (pre && canPredict(m)) { const pk = pickOf(m); if (pk.p >= 0.55) tag = `<span class="ptag"${xa("pk", m.id, m.o ? "safeWin" : "win", pk.k, pk.p)}>Pick: ${pk.k === 1 ? "Draw" : esc(tname(pk.k === 0 ? m.h : m.a))}</span>` }
+  if (pre && m.lchg) tag += `<span class="ptag lu${m.lchg.changed ? " chg" : ""}">Lineups in · ${esc(m.lchg.msg)}</span>`;
   return `<button type="button" class="m" data-m="${esc(m.id)}">${t}${row(m.h, m.hs, m.done && m.hs > m.as)}${row(m.a, m.as, m.done && m.as > m.hs)}${pb}${tag}</button>`;
 }
 function spotlight(L, now) {
@@ -160,7 +161,7 @@ function vMatches0() {
   let h = seg("m", ui.m, [["today", "Today"], ["upcoming", "Upcoming"], ["results", "Results"]]);
   if (favs.length) {
     const fm = DB.matches.filter(m => (isFav(m.h) || isFav(m.a)) && (m.s === "in" || (m.s === "pre" && +new Date(m.t) < now + 8 * 864e5 && +new Date(m.t) > now - 3 * 36e5) || (m.s === "post" && +new Date(m.t) > now - 3 * 864e5))).slice(0, 8);
-    h += `<div class="day" style="color:var(--ink)">Your teams</div>` + (fm.length ? fm.map(m => `<div class="note" style="margin:6px 2px 4px">${esc(m.s === "in" ? "Live now" : dayLabel(new Date(m.t)))} · ${esc(NAME[m.c] || "")}</div>` + card(m)).join("") : `<p class="note">No games for your teams in the next 8 days.</p>`);
+    h += `<div class="day yt" style="color:var(--ink)">Your teams <button type="button" class="star alb" data-alerts aria-pressed="${alertsOn}">${alertsOn ? "🔔 Alerts on" : "🔕 Turn on goal alerts"}</button></div>` + (fm.length ? fm.map(m => `<div class="note" style="margin:6px 2px 4px">${esc(m.s === "in" ? "Live now" : dayLabel(new Date(m.t)))} · ${esc(NAME[m.c] || "")}</div>` + card(m)).join("") : `<p class="note">No games for your teams in the next 8 days.</p>`);
   }
   if (lv.length) h += `<div class="day" style="color:var(--live)">Live now</div>` + lv.map(card).join("");
   if (!list.length) h += `<p class="empty">${ui.m === "upcoming" ? "No upcoming matches scheduled yet." : "No results yet."}</p>`;
@@ -301,7 +302,7 @@ function vNews() {
   if (!N.length) return `<p class="empty">No news right now.</p>`;
   return `<div class="news">` + N.map(n => `<a class="nw" href="${esc(/^https:/.test(n.u) ? n.u : "#")}" target="_blank" rel="noopener"><h3>${esc(n.h)}</h3><p>${esc(n.d)}</p><small>ESPN · ${esc(ago(n.t))}</small></a>`).join("") + `</div>`;
 }
-function vModel() { return vModel0() }
+function vModel() { return trackBlock() + vModel0() }
 function vModel0() {
   const B = DB.bt, m = B.model, b = B.base;
   let h = `<h2 class="sec" style="margin-top:0">The model picked the right result in ${Math.round(m.acc * 100)}% of ${m.n.toLocaleString("en-GB")} past matches</h2>`;
@@ -363,7 +364,7 @@ function vPicksEasy(type) {
     ? `<div class="kpi"><div><b>${Math.round(T2[2] / T2[1] * 100)}%</b><span>Model picks right (${T2[1].toLocaleString("en-GB")} tested)</span></div><div><b>${T[1] ? Math.round(T[2] / T[1] * 100) : 0}%</b><span>Safe picks right, model and bookmakers agree (${T[1].toLocaleString("en-GB")} tested)</span></div><div><b>${Math.round(T2[1] / E.n * 100)}%</b><span>Share of matches that qualify</span></div></div><p class="note">A win-or-draw pick backs the stronger side not to lose. It pays less than a straight win, but it is right far more often. Safe picks need the bookmakers to agree.</p>`
     : `<div class="kpi"><div><b>${Math.round(G1[2] / G1[1] * 100)}%</b><span>Over 1.5 goals picks right (${G1[1].toLocaleString("en-GB")} tested)</span></div><div><b>${G2[1] ? Math.round(G2[2] / G2[1] * 100) : "–"}%</b><span>Under 3.5 goals picks right (${G2[1].toLocaleString("en-GB")} tested)</span></div></div><p class="note">Goal-line picks come from the model's expected goals for both teams. Over 1.5 means at least two goals in the match; under 3.5 means three goals or fewer.</p>`;
   h += `<h2 class="sec">Next 8 days · ${list.length} pick${list.length === 1 ? "" : "s"}</h2>`;
-  h += list.length ? list.map(x => { const c = chanceRight(x.key, x.p); return `<div class="pkw"><button type="button" class="pk" data-m="${esc(x.m.id)}"><span class="lab">${x.lab} <small style="color:${x.safe ? "var(--home)" : "var(--mute)"};font-weight:600">${x.safe ? "· Safe pick" : x.key === "dch" ? "· Model pick, no odds yet" : ""}</small></span><span class="pp"${xa("pk", x.m.id, x.key, x.k ?? "", x.p)}>${c ? pct(c.p) : pct(x.p)}</span><small>${minOdds(c ? c.p : x.p)}${c ? `Chance it's right: ${pct(c.p)}, from ${c.n.toLocaleString("en-GB")} similar past picks · ` : ""}${esc(tname(x.m.h))} vs ${esc(tname(x.m.a))} · ${esc(NAME[x.m.c])} · ${esc(dayLabel(new Date(x.m.t)))} ${tfmt.format(new Date(x.m.t))}</small></button>${addBtn(x.m, x.mk)}</div>` }).join("") : `<p class="empty">No match in the next 8 days clears the bar yet.</p>`;
+  h += list.length ? list.map(x => { const c = chanceRight(x.key, x.p); return `<div class="pkw"><button type="button" class="pk" data-m="${esc(x.m.id)}"><span class="lab">${x.lab} <small style="color:${x.safe ? "var(--home)" : "var(--mute)"};font-weight:600">${x.safe ? "· Safe pick" : x.key === "dch" ? "· Model pick, no odds yet" : ""}</small></span><span class="pp"${xa("pk", x.m.id, x.key, x.k ?? "", x.p)}>${c ? pct(c.p) : pct(x.p)}</span><small>${x.m.lchg ? `<b class="luc">Lineups in · ${esc(x.m.lchg.msg)}</b><br>` : ""}${minOdds(c ? c.p : x.p)}${c ? `Chance it's right: ${pct(c.p)}, from ${c.n.toLocaleString("en-GB")} similar past picks · ` : ""}${esc(tname(x.m.h))} vs ${esc(tname(x.m.a))} · ${esc(NAME[x.m.c])} · ${esc(dayLabel(new Date(x.m.t)))} ${tfmt.format(new Date(x.m.t))}</small></button>${addBtn(x.m, x.mk)}</div>` }).join("") : `<p class="empty">No match in the next 8 days clears the bar yet.</p>`;
   return h + `<p class="note">The big number on each pick is its chance of being right: how often past picks with the same confidence actually came true, not just what the model says. Picks are a guide for fun, not betting advice.</p>`;
 }
 function vPicks() {
@@ -387,7 +388,7 @@ function vPicks() {
   if (S) h += `<div class="kpi"><div><b>${Math.round(S[2] / S[1] * 100)}%</b><span>Safe picks right: the model and the bookmakers agree, both at ${Math.round(th * 100)}% or more (${S[1].toLocaleString("en-GB")} tested)</span></div><div><b>${Math.round(MT[2] / MT[1] * 100)}%</b><span>Model picks right when the Elo model agrees, for games with no odds yet (${MT[1].toLocaleString("en-GB")} tested)</span></div><div><b>${Math.round(S[1] / K.n * 100)}%</b><span>Share of matches that become a safe pick</span></div></div>`;
   h += `<p class="note">A safe pick needs two independent opinions to agree: Kickwise's model and the bookmakers' prices (margin removed) both give the same result at least ${Math.round(th * 100)}%. When a match has no odds yet, it becomes a model pick only if the separate Elo model also gives the same team at least ${Math.round(th * 100)}%; that double check added about 1 point of accuracy in testing. A higher bar means fewer picks but more of them right. Tested on ${K ? K.n.toLocaleString("en-GB") : ""} matches with clean pre-match odds, each predicted only from earlier results.</p>`;
   h += `<h2 class="sec">Next 8 days · ${up.filter(x => x.safe).length} safe, ${up.filter(x => !x.safe).length} model only</h2><button type="button" class="star sharebtn" data-share="picks">Share top picks as an image</button>`;
-  h += up.length ? up.map(x => `<div class="pkw"><button type="button" class="pk" data-m="${esc(x.m.id)}"><span class="lab">${pickLabel(x.m, x.k)} <small style="color:${x.safe ? "var(--home)" : "var(--mute)"};font-weight:600">${x.safe ? "· Safe pick" : "· Model pick, no odds yet"}</small></span><span class="pp"${xa("pk", x.m.id, x.safe ? "safeWin" : "win", x.k, x.p)}>${x.cp ? pct(x.cp.p) : pct(x.p)}</span><small>${minOdds(x.cp ? x.cp.p : x.p)}${x.cp ? `Chance it's right: ${pct(x.cp.p)}, from ${x.cp.n.toLocaleString("en-GB")} similar past picks · ` : ""}${esc(tname(x.m.h))} vs ${esc(tname(x.m.a))} · ${esc(NAME[x.m.c])} · ${esc(dayLabel(new Date(x.m.t)))} ${tfmt.format(new Date(x.m.t))}${lgRate(x.m.c) ? ` · ${esc(NAME[x.m.c])} picks ${Math.round(lgRate(x.m.c)[1] / lgRate(x.m.c)[0] * 100)}% right in tests` : ""}</small></button>${addBtn(x.m, ["H", "D", "A"][x.k])}</div>`).join("") : `<p class="empty">No match in the next 8 days clears the bar yet.</p>`;
+  h += up.length ? up.map(x => `<div class="pkw"><button type="button" class="pk" data-m="${esc(x.m.id)}"><span class="lab">${pickLabel(x.m, x.k)} <small style="color:${x.safe ? "var(--home)" : "var(--mute)"};font-weight:600">${x.safe ? "· Safe pick" : "· Model pick, no odds yet"}</small></span><span class="pp"${xa("pk", x.m.id, x.safe ? "safeWin" : "win", x.k, x.p)}>${x.cp ? pct(x.cp.p) : pct(x.p)}</span><small>${x.m.lchg ? `<b class="luc">Lineups in · ${esc(x.m.lchg.msg)}</b><br>` : ""}${minOdds(x.cp ? x.cp.p : x.p)}${x.cp ? `Chance it's right: ${pct(x.cp.p)}, from ${x.cp.n.toLocaleString("en-GB")} similar past picks · ` : ""}${esc(tname(x.m.h))} vs ${esc(tname(x.m.a))} · ${esc(NAME[x.m.c])} · ${esc(dayLabel(new Date(x.m.t)))} ${tfmt.format(new Date(x.m.t))}${lgRate(x.m.c) ? ` · ${esc(NAME[x.m.c])} picks ${Math.round(lgRate(x.m.c)[1] / lgRate(x.m.c)[0] * 100)}% right in tests` : ""}</small></button>${addBtn(x.m, ["H", "D", "A"][x.k])}</div>`).join("") : `<p class="empty">No match in the next 8 days clears the bar yet.</p>`;
   if (P.byLeague) {
     const rows = TF.COMPS.map(([c, n]) => ({ c, n, v: lgRate(c) })).filter(r => r.v).sort((a, b) => b.v[1] / b.v[0] - a.v[1] / a.v[0]);
     h += `<h2 class="sec">Most reliable competitions at this bar</h2><div class="scroll"><table><thead><tr><th style="text-align:left">Competition</th><th>Picks tested</th><th>Right</th></tr></thead><tbody>${rows.map(r => `<tr><td style="text-align:left">${esc(r.n)}</td><td>${r.v[0].toLocaleString("en-GB")}</td><td>${Math.round(r.v[1] / r.v[0] * 100)}%</td></tr>`).join("")}</tbody></table></div><p class="note">LaLiga and the Champions League were above average in both halves of the test. Gaps of a few points between the others can be luck, so use this as a guide, not a rule.</p>`;
@@ -410,7 +411,7 @@ const VIEWS = { picks: vPicks, matches: vMatches, table: vTable, players: vPlaye
 const tab = () => VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : "matches";
 function status() {
   const at = live && liveDone[league] ? liveDone[league] : new Date(DB.updated);
-  $("status").innerHTML = live && liveDone[league] ? `<span class="dot"></span>Live · ${tfmt.format(at)}` : `<span class="dot off"></span>Saved ${sdfmt.format(at)}, ${tfmt.format(at)}`;
+  $("status").innerHTML = live && liveDone[league] ? `<span class="dot"></span>Live · ${tfmt.format(at)}` : `<span class="dot off"></span>${navigator.onLine === false ? "Offline · " : ""}Saved ${sdfmt.format(at)}, ${tfmt.format(at)}`;
 }
 let renderHeld = false;
 // a background refresh must not rebuild the page while a dropdown in it is open (on a computer that closes the list)
@@ -496,11 +497,11 @@ async function sheet(id) {
   const dt = new Date(m.t), pre = m.s === "pre";
   const draw = s => {
     if (openId !== id) return;
-    $("sheet").innerHTML = `<div class="sh"><button class="x" type="button" data-close aria-label="Close">×</button><div class="meta">${esc(NAME[m.c])}${m.r && !TF.DOM.includes(m.c) ? " · " + esc(m.r) : ""}<br>${esc(dfmt.format(dt))} · ${tfmt.format(dt)}${m.v ? " · " + esc(m.v) : ""}</div><div class="vs"><button type="button" class="side tlink" style="display:grid;justify-items:center" data-team="${esc(m.h)}">${badge(m.h, 1)}${esc(tname(m.h))}</button><div class="big">${pre ? "vs" : esc(m.hs) + " – " + esc(m.as)}</div><button type="button" class="side tlink" style="display:grid;justify-items:center" data-team="${esc(m.a)}">${badge(m.a, 1)}${esc(tname(m.a))}</button></div><div class="meta">${esc(m.s === "in" ? m.clk + " · live" : m.det)}</div></div><div class="sb"><div class="tabs2 scroll">${[["prev", m.done ? "Preview" : "Preview"], ["pred", "Prediction"], ["stats", "Stats"], ["lineups", "Lineups"], ["events", "Events"], ["form", "Form"]].map(([k, l]) => `<button type="button" data-mt="${k}" aria-pressed="${ui.mt === k}">${l}</button>`).join("")}</div>${playw(sheetBody(m, s))}</div>`;
+    $("sheet").innerHTML = `<div class="sh"><button class="x" type="button" data-close aria-label="Close">×</button><div class="meta">${esc(NAME[m.c])}${m.r && !TF.DOM.includes(m.c) ? " · " + esc(m.r) : ""}<br>${esc(dfmt.format(dt))} · ${tfmt.format(dt)}${m.v ? " · " + esc(m.v) : ""}</div><div class="vs"><button type="button" class="side tlink" style="display:grid;justify-items:center" data-team="${esc(m.h)}">${badge(m.h, 1)}${esc(tname(m.h))}</button><div class="big">${pre ? "vs" : esc(m.hs) + " – " + esc(m.as)}</div><button type="button" class="side tlink" style="display:grid;justify-items:center" data-team="${esc(m.a)}">${badge(m.a, 1)}${esc(tname(m.a))}</button></div><div class="meta">${m.s === "in" ? `<span class="lv"></span> ${esc(m.clk || "")} · live, updates every 45 s` : esc(m.det)}</div></div><div class="sb"><div class="tabs2 scroll">${[["prev", m.done ? "Preview" : "Preview"], ["pred", "Prediction"], ["stats", "Stats"], ["lineups", "Lineups"], ["events", "Events"], ["form", "Form"]].map(([k, l]) => `<button type="button" data-mt="${k}" aria-pressed="${ui.mt === k}">${l}</button>`).join("")}</div>${playw(sheetBody(m, s))}</div>`;
   };
   draw(undefined); if (!$("sheet").open) $("sheet").showModal();
   const s = await summary(m); sumCache[m.id] = s;
-  if (s && !m.done && s.lu && s.lu.length === 2 && DB.xi) { const a = TF.missFor(DB.xi[m.h], s.lu[0].xi.map(p => p[4]).filter(Boolean)), b = TF.missFor(DB.xi[m.a], s.lu[1].xi.map(p => p[4]).filter(Boolean)); if (a != null && b != null) m.lx = [+a.toFixed(2), +b.toFixed(2)]; }
+  if (s && !m.done && s.lu && s.lu.length === 2 && DB.xi) { const a = TF.missFor(DB.xi[m.h], s.lu[0].xi.map(p => p[4]).filter(Boolean)), b = TF.missFor(DB.xi[m.a], s.lu[1].xi.map(p => p[4]).filter(Boolean)); if (a != null && b != null && !m.lx) { const k0 = pickOf(m); m.lx = [+a.toFixed(2), +b.toFixed(2)]; lineupRecheck(m, k0) } }
   draw(s);
 }
 function teamSheet(id) {
@@ -512,7 +513,7 @@ function teamSheet(id) {
   const sim = sims[l] && sims[l].res.find(x => x.id === id);
   const pl = (DB.players[l] || []).filter(p => p.tid === id), top = pl.slice().sort((a, b) => (b.g + b.a) - (a.g + a.a)).slice(0, 8), inj = pl.filter(p => p.inj);
   const line = m => { const home = m.h === id, opp = home ? m.a : m.h; let right = m.done ? `<b>${home ? m.hs : m.as}–${home ? m.as : m.hs}</b>` : ""; if (canPredict(m)) { const p = pred(m).p; right = `${pct(home ? p[0] : p[2])} win`; } return `<button type="button" class="ev tlink" style="display:grid;width:100%" data-m="${esc(m.id)}"><span class="mn">${esc(sdfmt.format(new Date(m.t)))}</span><span>${home ? "vs" : "at"} ${esc(tname(opp))} · ${right} <small style="color:var(--mute)">· ${esc(NAME[m.c])}</small></span></button>` };
-  let h = `<div class="sh"><button class="x" type="button" data-close aria-label="Close">×</button><div class="vs" style="grid-template-columns:1fr"><div class="side">${badge(id, 1)}<span style="font-size:20px">${esc(tname(id))}</span></div></div><div class="meta">${esc(NAME[l])}${row ? ` · #${row.rank} · ${row.pts} pts from ${row.gp} games` : ""}</div><button type="button" class="star" data-fav="${esc(id)}" aria-pressed="${isFav(id)}">${isFav(id) ? "★ Favourite" : "☆ Add to favourites"}</button></div><div class="sb">`;
+  let h = `<div class="sh"><button class="x" type="button" data-close aria-label="Close">×</button><div class="vs" style="grid-template-columns:1fr"><div class="side">${badge(id, 1)}<span style="font-size:20px">${esc(tname(id))}</span></div></div><div class="meta">${esc(NAME[l])}${row ? ` · #${row.rank} · ${row.pts} pts from ${row.gp} games` : ""}</div><button type="button" class="star" data-fav="${esc(id)}" aria-pressed="${isFav(id)}">${isFav(id) ? "★ Favourite" : "☆ Add to favourites"}</button>${isFav(id) ? `<button type="button" class="star alb" data-alerts aria-pressed="${alertsOn}" style="margin-left:6px">${alertsOn ? "🔔 Alerts on" : "🔕 Goal alerts"}</button>` : ""}</div><div class="sb">`;
   h += `<h3>Ratings</h3><div class="kv"><div><b>${r.gf.toFixed(2)}</b><span>Expected scored per game (#${rk("gf")} in league)</span></div><div><b>${r.ga.toFixed(2)}</b><span>Expected conceded per game (#${rk("ga")})</span></div>${sim ? `<div><b>${sim.pts.toFixed(1)}</b><span>Projected final points</span></div><div><b>${pct(sim.pos[0])}</b><span>Chance to win the league</span></div>` : ""}</div>`;
   h += `<h3>Form</h3>${fhtml(form(id, 10))}`;
   h += teamAnalytics(id);
@@ -921,6 +922,92 @@ function learnBlock() {
   else h += `<p class="note">The first weekly self-tune runs on Sunday.</p>`;
   return h;
 }
+/* ---------- public track record: every walk-forward prediction and how it turned out ---------- */
+const tr = { c: "", s: "", conf: 0, n: 100 };
+function trRows() {
+  const L = (DB.bt && DB.bt.tlog) || [];
+  return L.map(r => { const p = [r[5], r[6], r[7]].map(v => v / 1000), k = p.indexOf(Math.max(...p)), y = r[8] > r[9] ? 0 : r[8] === r[9] ? 1 : 2; return { id: r[0], c: r[1], d: r[2], h: r[3], a: r[4], p, k, y, hs: r[8], as: r[9], ok: k === y, season: +r[2].slice(5, 7) >= 7 ? +r[2].slice(0, 4) : +r[2].slice(0, 4) - 1 } });
+}
+function trSummary(R) { const n = R.length, ok = R.filter(r => r.ok).length, c6 = R.filter(r => r.p[r.k] >= 0.6), ok6 = c6.filter(r => r.ok).length; return { n, ok, c6: c6.length, ok6 } }
+function trackBlock() {
+  const R = trRows(); if (!R.length) return "";
+  const cur = Math.max(...R.map(r => r.season)), S = trSummary(R.filter(r => r.season === cur));
+  return `<div class="panel trb"><div class="ph2">Track record <small>every prediction, published</small></div><div class="kpi"><div><b>${S.n.toLocaleString("en-GB")}</b><span>Predictions this season, each made before kickoff using only earlier results</span></div><div><b>${pct(S.ok / S.n)}</b><span>Most likely result was right</span></div><div><b>${S.c6 ? pct(S.ok6 / S.c6) : "–"}</b><span>Right when the favourite was 60%+ (${S.c6.toLocaleString("en-GB")} games)</span></div></div><button type="button" class="star" data-track>See every prediction →</button></div>`;
+}
+function trackSheet() {
+  openId = null;
+  const all = trRows(), seasons = [...new Set(all.map(r => r.season))].sort((a, b) => b - a);
+  if (!tr.s) tr.s = String(seasons[0] || "");
+  const R = all.filter(r => (!tr.c || r.c === tr.c) && (!tr.s || r.season === +tr.s) && r.p[r.k] >= tr.conf).reverse(), S = trSummary(R);
+  const lab = r => r.k === 1 ? "Draw" : esc(tname(r.k === 0 ? r.h : r.a)) + " win";
+  const sel = (id, opts, v) => `<select id="${id}" class="trsel">${opts.map(([k, l]) => `<option value="${k}"${String(v) === String(k) ? " selected" : ""}>${l}</option>`).join("")}</select>`;
+  $("sheet").innerHTML = `<div class="sh"><button class="x" type="button" data-close aria-label="Close">×</button><div class="meta">Track record</div></div><div class="sb">
+<p class="note" style="margin-top:0">Every match Kickwise predicted in the competitions it shows. Each prediction was made the week before using only results up to then (the same test as the Model tab), and none are removed afterwards.</p>
+<div class="ctl">${sel("trc", [["", "All competitions"], ...TF.COMPS], tr.c)}${sel("trs", seasons.map(y => [y, `${y}-${String(y + 1).slice(2)}`]), tr.s)}${sel("trf", [[0, "All predictions"], [0.5, "Favourite 50%+"], [0.6, "Favourite 60%+"], [0.7, "Favourite 70%+"]], tr.conf)}</div>
+<div class="kpi"><div><b>${S.n.toLocaleString("en-GB")}</b><span>Predictions</span></div><div><b>${S.n ? pct(S.ok / S.n) : "–"}</b><span>Right</span></div><div><b>${S.n - S.ok}</b><span>Wrong</span></div></div>
+<div class="trl">${R.slice(0, tr.n).map(r => `<div class="trr ${r.ok ? "ok" : "no"}"><span class="trd">${esc(sdfmt.format(new Date(r.d)))}</span><span class="trm"><b>${esc(tname(r.h))} ${r.hs}–${r.as} ${esc(tname(r.a))}</b><small>${esc(NAME[r.c])} · said ${lab(r)} ${pct(r.p[r.k])} (H ${pct(r.p[0])} D ${pct(r.p[1])} A ${pct(r.p[2])})</small></span><span class="tri">${r.ok ? "✓" : "✗"}</span></div>`).join("") || `<p class="empty">No predictions match.</p>`}</div>
+${R.length > tr.n ? `<button type="button" class="star" data-trmore>Show more (${(R.length - tr.n).toLocaleString("en-GB")} left)</button>` : ""}</div>`;
+  if (!$("sheet").open) $("sheet").showModal();
+}
+/* ---------- favourite-team alerts: kickoff and goals, while Kickwise is open or running in the background ---------- */
+let alertsOn = store.get("tf-alerts") === "1";
+const alertSeen = {};
+async function alertToggle() {
+  if (alertsOn) { alertsOn = false; store.set("tf-alerts", "0"); lastView = ""; render(); return }
+  if (!("Notification" in window)) { alert("This browser can't show notifications."); return }
+  const p = await Notification.requestPermission();
+  alertsOn = p === "granted"; store.set("tf-alerts", alertsOn ? "1" : "0"); lastView = ""; render();
+  if (alertsOn) notify("Kickwise alerts are on", "You'll get kickoff and goal alerts for your favourite teams while Kickwise is open or in the background.");
+}
+async function notify(title, body, tag) {
+  try { const r = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (r) return r.showNotification(title, { body, tag, icon: "icon-192.png", badge: "icon-192.png" }); new Notification(title, { body, tag, icon: "icon-192.png" }) } catch (e) { }
+}
+function alertCheck(m, before) {
+  if (!alertsOn || !(isFav(m.h) || isFav(m.a))) return;
+  const key = m.id, prev = alertSeen[key] || before;
+  if (prev && prev.s === "pre" && m.s === "in") notify(`Kick-off: ${tname(m.h)} vs ${tname(m.a)}`, `${NAME[m.c]} · Kickwise: ${tname(m.h)} ${pct(pred(m).p[0])}, draw ${pct(pred(m).p[1])}, ${tname(m.a)} ${pct(pred(m).p[2])}`, key + "ko");
+  if (prev && (m.hs > (prev.hs || 0) || m.as > (prev.as || 0)) && m.s !== "pre") { const who = m.hs > (prev.hs || 0) ? m.h : m.a; notify(`⚽ Goal for ${tname(who)}! ${tname(m.h)} ${m.hs}–${m.as} ${tname(m.a)}`, `${m.clk || ""} · ${NAME[m.c]}${m.s === "in" && canPredict(m) ? ` · Win chances now: ${pct(pred(m).p[0])} / ${pct(pred(m).p[1])} / ${pct(pred(m).p[2])}` : ""}`, key + "g" + m.hs + "-" + m.as) }
+  if (prev && prev.s === "in" && m.s === "post") notify(`Full time: ${tname(m.h)} ${m.hs}–${m.as} ${tname(m.a)}`, NAME[m.c], key + "ft");
+  alertSeen[key] = { s: m.s, hs: m.hs, as: m.as };
+}
+// light poll: only the current scoreboard of competitions where a favourite team plays soon or now
+async function alertPoll() {
+  if (!live || !DB) return;
+  const now = Date.now(), F = DB.matches.filter(m => (isFav(m.h) || isFav(m.a)) && (m.s === "in" || (m.s === "pre" && +new Date(m.t) - now < 15 * 6e4 && +new Date(m.t) - now > -3 * 36e5)));
+  if (!F.length) return;
+  const comps = [...new Set(F.map(m => m.c))]; let changed = false;
+  for (const c of comps) { try { const j = await getJ(S + c + "/scoreboard"); for (const n of TF.normScoreboard(j, c, DB.teams)) { const o = DB.matches.find(x => x.id === n.id); if (!o) continue; const before = { s: o.s, hs: o.hs, as: o.as }; if (o.s !== n.s || o.hs !== n.hs || o.as !== n.as || o.clk !== n.clk) { Object.assign(o, { s: n.s, hs: n.hs, as: n.as, clk: n.clk, det: n.det, done: n.done }); changed = true } alertCheck(o, before) } } catch (e) { } }
+  if (changed) { predCache.clear(); render(); if (openId && $("sheet").open) liveCentreTick(true) }
+}
+setInterval(alertPoll, 60000);
+/* ---------- live match centre: the open match sheet refreshes every 45 s while the game is live ---------- */
+let lcBusy = false;
+async function liveCentreTick(force) {
+  if (lcBusy || !openId || !$("sheet").open || !live) return; const m = openM(); if (!m || (m.s !== "in" && !force)) return;
+  lcBusy = true;
+  try {
+    const sc = $("sheet").scrollTop; delete sumCache[m.id];
+    const before = { s: m.s, hs: m.hs, as: m.as };
+    const j = await getJ(S + m.c + "/scoreboard").catch(() => null);
+    if (j) for (const n of TF.normScoreboard(j, m.c, DB.teams)) if (n.id === m.id) { Object.assign(m, { s: n.s, hs: n.hs, as: n.as, clk: n.clk, det: n.det, done: n.done }); predCache.clear() }
+    alertCheck(m, before);
+    if (openId === m.id) { await sheet(m.id); $("sheet").scrollTop = sc }
+  } finally { lcBusy = false }
+}
+setInterval(() => liveCentreTick(false), 45000);
+
+// lineup day: once confirmed lineups are in, re-check the pick and flag it if it changed
+function lineupRecheck(m, k0) {
+  predCache.clear(); pickCache.clear();
+  const k1 = pickOf(m), was = k0.p >= 0.55, now = k1.p >= 0.55;
+  const lab = k => k.k === 1 ? "Draw" : tname(k.k === 0 ? m.h : m.a);
+  let msg = "";
+  if (was && (!now || k1.k !== k0.k)) msg = now ? `pick changed: ${lab(k0)} → ${lab(k1)} ${pct(k1.p)}` : `pick dropped: ${lab(k0)} now ${pct(k1.p)}, below the 55% bar`;
+  else if (!was && now) msg = `new pick: ${lab(k1)} ${pct(k1.p)}`;
+  else if (now && Math.abs(k1.p - k0.p) >= 0.03) msg = `${lab(k1)} ${k1.p > k0.p ? "up" : "down"} ${pct(k0.p)} → ${pct(k1.p)}`;
+  m.lchg = { msg: msg || "pick confirmed", changed: !!msg, from: k0.p, to: k1.p };
+  if (msg && alertsOn && (isFav(m.h) || isFav(m.a) || was || now)) notify(`Lineups in: ${tname(m.h)} vs ${tname(m.a)}`, msg[0].toUpperCase() + msg.slice(1), m.id + "lu");
+}
 /* ---------- feedback: bug reports and ideas ---------- */
 // where reports go: a Formspree form id (formspree.io/f/<id>); empty = GitHub issue fallback
 const FEEDBACK = { formspree: "", repo: "psyh0-code/psyh0-code.github.io" };
@@ -1007,7 +1094,7 @@ function vBets() {
 document.addEventListener("click", e => {
   const xe = e.target.closest("[data-x]"); if (xe && DB && M) { e.preventDefault(); e.stopPropagation(); explainOpen(xe.dataset.x); return }
   if (e.target.closest("[data-tipclose]")) { $("tip").close(); return }
-  const b = e.target.closest("[data-l],[data-seg],[data-m],[data-close],[data-team],[data-mt],[data-fav],[data-add],[data-del],[data-delbet],[data-share],[data-cmp],[data-cmpclr],#refresh,#search,#fb,[data-fbk],[data-fbopen],[data-cfav],#openslip,#clearslip,#trackbet"); if (!b) return;
+  const b = e.target.closest("[data-l],[data-seg],[data-m],[data-close],[data-team],[data-mt],[data-fav],[data-add],[data-del],[data-delbet],[data-share],[data-cmp],[data-cmpclr],#refresh,#search,#fb,[data-fbk],[data-fbopen],[data-cfav],[data-track],[data-trmore],[data-alerts],#openslip,#clearslip,#trackbet"); if (!b) return;
   if (b.dataset.add) { const [mid, k] = b.dataset.add.split("|"), i = slip.findIndex(l => l.mid === mid && l.k === k); if (i >= 0) slip.splice(i, 1); else slip.push({ mid, k }); saveSlip(); b.setAttribute("aria-pressed", i < 0); slipBar(); return }
   if (b.dataset.del) { const [mid, k] = b.dataset.del.split("|"); slip = slip.filter(l => !(l.mid === mid && l.k === k)); saveSlip(); slipBar(); builderSheet(); return }
   if (b.dataset.cmp) { const id = b.dataset.cmp; cmp = cmp.includes(id) ? cmp.filter(x => x !== id) : cmp.concat(id).slice(-2); store.set("tf-cmp", JSON.stringify(cmp)); render(); if (cmp.length === 2) window.scrollTo({ top: 0, behavior: "smooth" }); return }
@@ -1023,6 +1110,9 @@ document.addEventListener("click", e => {
   }
   if (b.dataset.delbet) { if (confirm("Delete this bet from your tracker?")) { bets = bets.filter(x => String(x.id) !== b.dataset.delbet); saveBets(); render() } return }
   if (b.id === "clearslip") { slip = []; saveSlip(); slipBar(); builderSheet(); return }
+  if (b.hasAttribute("data-track")) { tr.n = 100; trackSheet(); return }
+  if (b.hasAttribute("data-trmore")) { const sc = $("sheet").scrollTop; tr.n += 200; trackSheet(); $("sheet").scrollTop = sc; return }
+  if (b.hasAttribute("data-alerts")) { alertToggle(); return }
   if (b.dataset.cfav) { toggleFC(b.dataset.cfav); render(); return }
   if (b.dataset.fav) { toggleFav(b.dataset.fav); teamSheet(b.dataset.fav); render(); return }
   if (b.id === "search") { searchSheet(); return }
@@ -1039,6 +1129,7 @@ document.addEventListener("click", e => {
 document.addEventListener("input", e => { if (e.target.id === "q") searchRun(e.target.value) });
 document.addEventListener("focusout", e => { if (e.target.tagName === "SELECT" && renderHeld) setTimeout(render, 0) });
 document.addEventListener("change", e => {
+  if (["trc", "trs", "trf"].includes(e.target.id)) { tr[{ trc: "c", trs: "s", trf: "conf" }[e.target.id]] = e.target.id === "trf" ? +e.target.value : e.target.value; tr.n = 100; trackSheet(); return }
   if (e.target.tagName === "SELECT") e.target.blur();
   if (e.target.id === "ptype") { ui.ptype = e.target.value; ui.pt = e.target.value === "win" ? "0.55" : "0.8"; render(); return }
   if (e.target.id === "ps") ui.p = e.target.value; else if (e.target.id === "ppos") ui.pos = e.target.value; else if (e.target.id === "pteam") ui.team = e.target.value; else return;
@@ -1048,6 +1139,7 @@ $("sheet").addEventListener("click", e => { if (e.target === $("sheet")) $("shee
 $("tip").addEventListener("click", e => { if (e.target === $("tip")) $("tip").close() });
 document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.dataset && e.target.dataset.x) { e.preventDefault(); explainOpen(e.target.dataset.x) } });
 $("sheet").addEventListener("close", () => { openId = null });
+addEventListener("online", () => { if (DB) { live = null; go(true) } }); addEventListener("offline", () => { if (DB) status() });
 addEventListener("hashchange", () => { render(); scrollTo(0, 0); if (tab() === "players") players() });
 async function players() { if (live && !rosterDone[league]) { await liveRosters(league); if (tab() === "players") render() } }
 async function go(force) {
@@ -1061,7 +1153,7 @@ async function preKick(l) {
   if (!live) return;
   const now = Date.now(), soon = DB.matches.filter(m => (m.c === l || isFav(m.h) || isFav(m.a)) && m.s === "pre" && !m.lx && +new Date(m.t) - now < 90 * 6e4 && +new Date(m.t) > now - 5 * 6e4);
   let changed = false;
-  for (const m of soon.slice(0, 12)) { const s = await summary(m); if (s && s.lu && s.lu.length === 2 && DB.xi) { const a = TF.missFor(DB.xi[m.h], s.lu[0].xi.map(p => p[4]).filter(Boolean)), b = TF.missFor(DB.xi[m.a], s.lu[1].xi.map(p => p[4]).filter(Boolean)); if (a != null && b != null) { m.lx = [+a.toFixed(2), +b.toFixed(2)]; changed = true; } } delete sumCache[m.id]; }
+  for (const m of soon.slice(0, 12)) { const s = await summary(m); if (s && s.lu && s.lu.length === 2 && DB.xi) { const a = TF.missFor(DB.xi[m.h], s.lu[0].xi.map(p => p[4]).filter(Boolean)), b = TF.missFor(DB.xi[m.a], s.lu[1].xi.map(p => p[4]).filter(Boolean)); if (a != null && b != null) { const k0 = pickOf(m); m.lx = [+a.toFixed(2), +b.toFixed(2)]; lineupRecheck(m, k0); changed = true; } } delete sumCache[m.id]; }
   if (changed) { predCache.clear(); render() }
 }
 setInterval(() => {
