@@ -5,7 +5,7 @@ const store = { get(k) { try { return localStorage.getItem(k) } catch (e) { retu
 const API = "https://site.api.espn.com/apis/", S = API + "site/v2/sports/soccer/";
 const NAME = Object.assign(Object.fromEntries(TF.COMPS), { "eng.fa": "FA Cup", "eng.league_cup": "League Cup", "esp.copa_del_rey": "Copa del Rey", "ger.dfb_pokal": "DFB-Pokal", "ita.coppa_italia": "Coppa Italia", "fra.coupe_de_france": "Coupe de France" });
 const MAIN = new Set(TF.COMPS.map(c => c[0]));
-const CUPOF = { "eng.1": ["eng.fa", "eng.league_cup"], "esp.1": ["esp.copa_del_rey"], "ger.1": ["ger.dfb_pokal"], "ita.1": ["ita.coppa_italia"], "fra.1": ["fra.coupe_de_france"] };
+const CUPOF = { "eng.1": ["eng.fa", "eng.league_cup"], "eng.2": ["eng.fa", "eng.league_cup"], "esp.1": ["esp.copa_del_rey"], "ger.1": ["ger.dfb_pokal"], "ita.1": ["ita.coppa_italia"], "fra.1": ["fra.coupe_de_france"] };
 const CUPS = Object.values(CUPOF).flat(), SHOWN = new Set([...MAIN, ...CUPS]);
 document.documentElement.dataset.pal = "gold";
 let PLAY = false; try { if (new URLSearchParams(location.search).get("app") === "play") store.set("tf-play", "1"); PLAY = store.get("tf-play") === "1" } catch (e) { }
@@ -25,7 +25,7 @@ function toggleFav(id) { id = String(id); favs = isFav(id) ? favs.filter(x => x 
 const sims = {}, liveDone = {}, rosterDone = {}, sumCache = {};
 
 /* ---------- formatting ---------- */
-const pct = p => (p < 0.005 && p > 0 ? "<1" : Math.round(p * 100)) + "%";
+const pct = p => (p < 0.005 && p > 0 ? "<1" : p > 0.995 && p < 1 ? ">99" : Math.round(p * 100)) + "%";
 const tfmt = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 const dfmt = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" });
 const sdfmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
@@ -85,7 +85,7 @@ function refit(fromSnap) {
 }
 // live updates: only re-learn when a result is new (a live score ticking doesn't change team ratings),
 // and do the heavy refit in a background worker so scrolling and taps never stall.
-let doneSig = "", fitW = null, fitBusy = false, fitAgain = false, fitId = 0;
+let doneSig = "", fitDead = false, fitW = null, fitBusy = false, fitAgain = false, fitId = 0;
 function doneSignature() { let n = 0, g = 0; for (const m of DB.matches) if (m.done) { n++; g += (+m.hs || 0) * 7 + (+m.as || 0) * 3 + (m.lx ? 1 : 0) } return n + ":" + g }
 function relearn() {
   predCache.clear();
@@ -94,11 +94,12 @@ function relearn() {
 }
 function refitAsync() {
   if (fitBusy) { fitAgain = true; return }
+  if (fitDead) { refit(); predCache.clear(); return }
   try {
     if (!fitW) {
       fitW = new Worker("fitworker.js");
       fitW.onmessage = e => { fitBusy = false; if (e.data.M) { M = e.data.M; predCache.clear() } else { refit() } if (fitAgain) { fitAgain = false; refitAsync() } else render() };
-      fitW.onerror = ev => { ev.preventDefault?.(); fitW = null; fitBusy = false; refit(); predCache.clear(); render() };
+      fitW.onerror = ev => { ev.preventDefault?.(); fitW = null; fitDead = true; fitBusy = false; refit(); predCache.clear(); render() };
       if (XM.length) fitW.postMessage({ xm: XM });
     }
     fitBusy = true; fitW.postMessage({ id: ++fitId, def: TF.DEF, m: DB.matches, now: new Date().toISOString(), init: M, dr: DB.fit && DB.fit.dr });
@@ -143,7 +144,7 @@ function vToday() {
   for (const c of order) { const G = T.filter(m => m.c === c); if (!G.length) continue; h += `<div class="comp"><span class="cm" style="background:${CCOL[c] || "var(--mute)"}"></span>${esc(NAME[c])}<small>${G.length}</small></div>` + G.map(card).join("") }
   return h;
 }
-const CCOL = { "eng.1": "#7b2cbf", "esp.1": "#e63946", "ger.1": "#d00000", "ita.1": "#0077b6", "fra.1": "#1d3557", "uefa.champions": "#023e8a", "uefa.europa": "#f77f00", "uefa.europa.conf": "#2a9d8f", "eng.fa": "#9d4edd", "eng.league_cup": "#9d4edd", "esp.copa_del_rey": "#ef476f", "ger.dfb_pokal": "#e85d04", "ita.coppa_italia": "#48cae4", "fra.coupe_de_france": "#457b9d" };
+const CCOL = { "eng.1": "#7b2cbf", "esp.1": "#e63946", "ger.1": "#d00000", "ita.1": "#0077b6", "fra.1": "#1d3557", "uefa.champions": "#023e8a", "uefa.europa": "#f77f00", "uefa.europa.conf": "#2a9d8f", "eng.2": "#5a189a", "ned.1": "#ff6d00", "por.1": "#2b9348", "eng.fa": "#9d4edd", "eng.league_cup": "#9d4edd", "esp.copa_del_rey": "#ef476f", "ger.dfb_pokal": "#e85d04", "ita.coppa_italia": "#48cae4", "fra.coupe_de_france": "#457b9d" };
 function rail() {
   const now = Date.now(), L = matchesFor(league);
   let h = `<aside class="rail">${spotlight(L, now)}`;
@@ -199,15 +200,20 @@ function runSimAsync(l) {
   if (simPend[l]) return; simPend[l] = 1;
   const done = () => { delete simPend[l]; if (tab() === "table") render() };
   try {
-    if (!simW) { simW = new Worker("fitworker.js"); simW.onmessage = e => { const d = e.data, L = d.sim; if (d.res) sims[L] = Object.assign(sims["_" + L], { res: d.res }); else if (!String(L).startsWith("c:")) runSim(L); delete simPend[L]; if (tab() === "table") render() }; simW.onerror = ev => { ev.preventDefault?.(); simW = null; for (const k in simPend) { runSim(k); delete simPend[k] } if (tab() === "table") render() } }
+    if (simDead) { runSim(l); done(); return }
+    if (!simW) { simW = new Worker("fitworker.js"); simW.onmessage = e => { const d = e.data, L = d.sim; if (d.res) sims[L] = Object.assign(sims["_" + L], { res: d.res }); else simLocal(L); delete simPend[L]; delete simJob[L]; if (tab() === "table") render() }; simW.onerror = ev => { ev.preventDefault?.(); simW = null; simDead = true; for (const k in simPend) { simLocal(k); delete simPend[k] } if (tab() === "table") render() } }
     const tb = DB.tables[l], dom = TF.DOM.includes(l), maxG = dom ? 2 * (tb.length - 1) : 8, cnt = {};
     for (const r of tb) cnt[r.id] = r.gp;
     const ids = new Set(tb.map(r => r.id)), fx = [];
     for (const m of leagueMatches(l)) if (m.s !== "post" && ids.has(m.h) && ids.has(m.a) && !/postp|canc/i.test(m.det) && cnt[m.h] < maxG && cnt[m.a] < maxG) { fx.push(m.s === "in" ? Object.assign({}, m, { s: "pre" }) : m); cnt[m.h]++; cnt[m.a]++ }
     sims["_" + l] = { n: fx.length, zones: zones(tb), dom };
-    simW.postMessage({ sim: l, M, tab: tb, fx, n: 10000 });
+    simPost(l, tb, fx);
   } catch (e) { runSim(l); done() }
 }
+// jobs are kept until the worker answers, so they can run on the page if the worker fails to load
+let simDead = false; const simJob = {};
+function simPost(key, tb, fx) { simJob[key] = { tb, fx }; if (simDead || !simW) { simLocal(key); delete simPend[key]; return } simW.postMessage({ sim: key, M, tab: tb, fx, n: 10000 }) }
+function simLocal(key) { const j = simJob[key]; delete simJob[key]; if (!j) return; try { sims[key] = Object.assign(sims["_" + key] || {}, { res: TF.simulate(M, j.tb, j.fx, 10000) }) } catch (e) { } }
 function heat(p, col, x) { return `<td class="heat"${x || ""} style="background:color-mix(in srgb, ${col} ${Math.round(Math.min(1, p) * 85)}%, transparent)">${p >= 0.995 ? "✓" : p < 0.001 ? "–" : pct(p)}</td>` }
 function vForecast(tab) {
   if (!sims[league]) { runSimAsync(league); return `<p class="empty">Simulating the rest of the season 10,000 times…</p>` }
@@ -223,7 +229,7 @@ function vStrength(tab) {
   const mx = Math.max(...rows.map(r => Math.max(r.gf, r.ga)), 2.2);
   let h = `<div class="bars"><div class="str strh"><span>Team</span><span>Scores per game</span><span>Concedes per game</span></div>`;
   for (const r of rows) h += `<div class="str"><span class="tm">${tlink(r.id)}</span><span class="lane" title="${r.gf.toFixed(2)}"><i class="h" style="width:${r.gf / mx * 100}%"></i></span><span class="lane" title="${r.ga.toFixed(2)}"><i class="a" style="width:${r.ga / mx * 100}%"></i></span></div>`;
-  return h + `</div><p class="note">Expected goals scored and conceded per game against an average ${esc(NAME[league])} side, from the model's ratings. Ratings weigh every result since the 2019-20 season across all eight competitions, adjust for the strength of each opponent, and count recent matches more. Sorted by expected goal difference; a shorter orange bar is a better defence.</p>`;
+  return h + `</div><p class="note">Expected goals scored and conceded per game against an average ${esc(NAME[league])} side, from the model's ratings. Ratings weigh every result since the 2019-20 season across all eleven competitions, their domestic cups and 17 more European leagues, adjust for the strength of each opponent, and count recent matches more. Sorted by expected goal difference; a shorter orange bar is a better defence.</p>`;
 }
 const PS = [
   ["r", "Kickwise rating", p => p.app >= 3 ? pRating(p, league) : null, 3], ["g", "Goals", p => p.g], ["a", "Assists", p => p.a], ["ga", "Goals + assists", p => p.g + p.a], ["sh", "Shots", p => p.sh], ["sot", "Shots on target", p => p.sot],
@@ -318,12 +324,12 @@ function vModel0() {
     h += `<h2 class="sec">Against the bookmakers</h2><div class="scroll"><table><thead><tr><th style="text-align:left">On ${K.n.toLocaleString("en-GB")} matches with clean pre-match odds</th><th>Correct</th><th>Log loss</th></tr></thead><tbody><tr><td style="text-align:left">Kickwise model</td><td>${(K.model[1] * 100).toFixed(1)}%</td><td>${K.model[0].toFixed(3)}</td></tr><tr><td style="text-align:left">Bookmakers (average of up to 9, margin removed)</td><td>${(K.market[1] * 100).toFixed(1)}%</td><td>${K.market[0].toFixed(3)}</td></tr><tr><td style="text-align:left">Blend shown in the app (${Math.round(M.w * 100)}% bookmakers)</td><td>${((K.wGrid.find(x => x[0] === 0.9) || best)[2] * 100).toFixed(1)}%</td><td>${(K.wGrid.find(x => x[0] === 0.9) || best)[1].toFixed(3)}</td></tr></tbody></table></div><p class="note">The bookmakers are still more accurate than the model on its own. Their prices include team news, injuries and huge amounts of money, which free data can't match. So when odds exist, the app leans almost fully on them, and uses the model to confirm picks and to cover matches with no odds yet. ESPN's stored odds for September 2023 to November 2025 were updated during or after games, so those seasons are left out of this test.</p>`; }
   // power ranking across Europe
   const dom = {}; for (const l of TF.DOM) for (const r of DB.tables[l] || []) dom[r.id] = l;
-  const ref = TF.DOM.reduce((s, l) => s + (M.mc[l] || 0), 0) / 5;
+  const ref = TF.BIG5.reduce((s, l) => s + (M.mc[l] || 0), 0) / 5;
   const pr = Object.keys(dom).filter(id => id in M.att).map(id => ({ id, l: dom[id], gf: Math.exp(ref + M.att[id]), ga: Math.exp(ref + M.def[id]) })).map(r => ({ ...r, net: r.gf - r.ga })).sort((a, b) => b.net - a.net).slice(0, 30);
   const mx = pr[0] ? pr[0].net : 1;
   h += `<h2 class="sec">Europe's strongest teams right now</h2><div class="bars">` + pr.map((r, i) => `<div class="br"><span class="n">${i + 1}</span><div class="who">${tlink(r.id)}<small>${esc(NAME[r.l])} · scores ${r.gf.toFixed(2)}, concedes ${r.ga.toFixed(2)} per game</small></div><span class="v">${r.net > 0 ? "+" : ""}${r.net.toFixed(2)}</span><div class="bar"><i style="width:${Math.max(2, r.net / mx * 100)}%"></i></div></div>`).join("") + `</div><p class="note">Expected goal difference per game against an average team from the big five leagues on a neutral pitch. European matches link the leagues, so teams from different countries are on one scale.</p>`;
   const P = B.params;
-  h += `<h2 class="sec">How it works</h2><div class="note" style="max-width:75ch"><p>Each team gets an attack and a defence rating, plus each competition gets a scoring level and a home advantage. They are fitted to every result since the 2019-20 season in all eight competitions (${(M.rows || B.total).toLocaleString("en-GB")} matches in the current fit), with older matches counting less: a match from a year ago counts ${Math.round(Math.exp(-P.xi * 365) * 100)}% as much as one from today. Ratings are pulled gently toward average so a few lucky results don't swing them.</p><p>Ratings learn from shots as well as goals: each team's output in a match counts 60% actual goals and 40% expected goals from shots on target, because shots are a steadier sign of quality than goals. This improved the tested accuracy. Rest days between matches were tested too and did not help, so they are left out.</p><p>A second, independent model runs alongside: an Elo rating for every team, updated after each match by the result and the margin. The app combines the two (70% goals model, 30% Elo), because two different methods make different mistakes and averaging them tested better than either alone.</p><p>Domestic cup games (FA Cup, Copa del Rey and the rest) also feed the ratings, which helps rate teams against lower-division sides and newly promoted clubs. Results from 20 more leagues (second and third divisions in England, second divisions in Spain, Germany, Italy and France, plus the Dutch, Portuguese, Belgian, Turkish, Scottish, Austrian, Swiss, Danish, Greek, Swedish and Norwegian leagues) feed the ratings too, so promoted teams arrive with a rating already earned. They are never shown in the app; adding them raised winner-pick accuracy by about one point in testing. Late in a season, a team that can no longer move into or out of any table zone has its expected goals lowered slightly, since dead-rubber games are played with less at stake. Each league's draw rate is calibrated separately, because some leagues draw more often than the model alone expects. Rest days between matches were tested again with cup games included and still didn't help, so they stay out.</p><p>Once lineups are out (about an hour before kickoff), the goals model also checks who actually starts: it compares the XI with each team's 11 most regular starters over their last 10 games and lowers a side's expected goals for each regular who is missing. This was learned from 9,965 lineups since July 2022.</p><p>For a match, the ratings give each side's expected goals. A Dixon-Coles adjusted Poisson model turns those into the chance of every scoreline, and those add up to win, draw and loss chances, goal lines and clean sheets. During a match, it recalculates from the current score and the time left.</p><p>When ESPN shows bookmaker odds for a match, the app removes the bookmaker's margin and blends them in at ${Math.round(P.w * 100)}%, the weight that tested best against 6,644 matches with real odds, because betting markets also price in team news the model can't see, such as injuries and lineups. The accuracy figures at the top are for the model alone.</p><p>Settings were chosen by testing a grid of options on the same walk-forward test: time decay ${P.xi}/day, shrinkage ${P.reg}, low-score adjustment ${P.rho}, ${Math.round(P.shrink * 100)}% pull toward a three-way split.</p></div>`;
+  h += `<h2 class="sec">How it works</h2><div class="note" style="max-width:75ch"><p>Each team gets an attack and a defence rating, plus each competition gets a scoring level and a home advantage. They are fitted to every result since the 2019-20 season in all eleven competitions, their domestic cups and 17 more European leagues (${(M.rows || B.total).toLocaleString("en-GB")} matches in the current fit), with older matches counting less: a match from a year ago counts ${Math.round(Math.exp(-P.xi * 365) * 100)}% as much as one from today. Ratings are pulled gently toward average so a few lucky results don't swing them.</p><p>Ratings learn from shots as well as goals: each team's output in a match counts 60% actual goals and 40% expected goals from shots on target, because shots are a steadier sign of quality than goals. This improved the tested accuracy. Rest days between matches were tested too and did not help, so they are left out.</p><p>A second, independent model runs alongside: an Elo rating for every team, updated after each match by the result and the margin. The app combines the two (70% goals model, 30% Elo), because two different methods make different mistakes and averaging them tested better than either alone.</p><p>Domestic cup games (FA Cup, Copa del Rey and the rest) also feed the ratings, which helps rate teams against lower-division sides and newly promoted clubs. Results from 17 more leagues (third and fourth divisions in England, second divisions in Spain, Germany, Italy, France and the Netherlands, plus the Belgian, Turkish, Scottish, Austrian, Swiss, Danish, Greek, Swedish and Norwegian leagues) feed the ratings too, so promoted teams arrive with a rating already earned. They aren't shown as competitions in the app; adding them raised winner-pick accuracy by about one point in testing. Late in a season, a team that can no longer move into or out of any table zone has its expected goals lowered slightly, since dead-rubber games are played with less at stake. Each league's draw rate is calibrated separately, because some leagues draw more often than the model alone expects. Rest days between matches were tested again with cup games included and still didn't help, so they stay out.</p><p>Once lineups are out (about an hour before kickoff), the goals model also checks who actually starts: it compares the XI with each team's 11 most regular starters over their last 10 games and lowers a side's expected goals for each regular who is missing. This was learned from more than 17,000 lineups since July 2022.</p><p>For a match, the ratings give each side's expected goals. A Dixon-Coles adjusted Poisson model turns those into the chance of every scoreline, and those add up to win, draw and loss chances, goal lines and clean sheets. During a match, it recalculates from the current score and the time left.</p><p>When ESPN shows bookmaker odds for a match, the app removes the bookmaker's margin and blends them in at ${Math.round(P.w * 100)}%, the weight that tested best against ${K ? K.n.toLocaleString("en-GB") : "thousands of"} matches with real odds, because betting markets also price in team news the model can't see, such as injuries and lineups. The accuracy figures at the top are for the model alone.</p><p>Settings were chosen by testing a grid of options on the same walk-forward test: time decay ${P.xi}/day, shrinkage ${P.reg}, low-score adjustment ${P.rho}, ${Math.round(P.shrink * 100)}% pull toward a three-way split.</p></div>`;
   return h;
 }
 const minOdds = p => p > 0 ? `<b class="mo">Worth it only at odds of ${(1 / p).toFixed(2)} or more</b><br>` : "";
@@ -479,7 +485,7 @@ function formTab(m, s) {
   const past = DB.matches.filter(x => x.done && x.id !== m.id && ((x.h === m.h && x.a === m.a) || (x.h === m.a && x.a === m.h))).reverse();
   h += `<h3>Previous meetings</h3>` + (past.length ? past.slice(0, 8).map(x => `<div class="ev"><span class="mn">${esc(sdfmt.format(new Date(x.t)))}</span><span>${esc(tname(x.h))} <b>${x.hs}–${x.as}</b> ${esc(tname(x.a))} <small style="color:var(--mute)">· ${esc(NAME[x.c])}</small></span></div>`).join("") : `<p class="note">No meetings in these competitions since the 2019-20 season.</p>`);
   const news = [m.h, m.a].map(id => ({ id, inj: Object.values(DB.players).flat().filter(p => p.tid === id && p.inj) }));
-  if (news.some(x => x.inj.length)) h += `<h3>Team news</h3>` + news.map(x => `<p class="note"><b>${esc(tname(x.id))}:</b> ${x.inj.length ? x.inj.map(p => `${esc(p.n)} (${esc(p.pos)}, ${p.g} goals, ${p.a} assists) · ${esc(p.inj)}`).join("; ") : "no reported injuries"}</p>`).join("") + `<p class="note">Injury news isn't in the model's numbers because there is no injury history to test it on. The bookmaker blend picks it up when odds are available.</p>`;
+  if (news.some(x => x.inj.length)) h += `<h3>Team news</h3>` + news.map(x => `<p class="note"><b>${esc(tname(x.id))}:</b> ${x.inj.length ? x.inj.map(p => `${esc(p.n)} (${esc(p.pos)}, ${p.g} goal${p.g === 1 ? "" : "s"}, ${p.a} assists) · ${esc(p.inj)}`).join("; ") : "no reported injuries"}</p>`).join("") + `<p class="note">Injury news isn't in the model's numbers because there is no injury history to test it on. The bookmaker blend picks it up when odds are available.</p>`;
   if (s && s.lf && s.lf.length) h += `<h3>Last five games, all competitions</h3>` + s.lf.map(t => `<p class="note" style="margin-bottom:4px"><b>${esc(tname(t.tid))}</b></p>` + t.g.map(g => `<div class="ev"><span class="mn">${esc(g.r || "")}</span><span>${esc(g.ha || "")} ${esc(g.opp || "")} <b>${esc(g.sc || "")}</b> <small style="color:var(--mute)">${g.t ? esc(sdfmt.format(new Date(g.t))) : ""}</small></span></div>`).join("")).join("");
   return h;
 }
@@ -741,7 +747,7 @@ function teamAnalytics(id) {
     for (const m of L) { const me = m.h === id ? m.hs : m.as, op = m.h === id ? m.as : m.hs; me > op ? w++ : me === op && d++; gf += me; ga += op; if (!op) cs++; if (!me) fts++; if (me && op) bt++; if (me + op > 2) o25++ }
     return { n, w, d, l: n - w - d, gf: gf / n, ga: ga / n, cs: cs / n, fts: fts / n, bt: bt / n, o25: o25 / n, ppg: (3 * w + d) / n } };
   const all = split(G), hm = split(G.filter(m => m.h === id)), aw = split(G.filter(m => m.a === id));
-  const rows = [["Played", x => x.n], ["Won-drawn-lost", x => `${x.w}-${x.d}-${x.l}`], ["Points per game", x => x.ppg.toFixed(2)], ["Scored per game", x => x.gf.toFixed(2)], ["Conceded per game", x => x.ga.toFixed(2)], ["Clean sheets", x => pct(x.cs)], ["Failed to score", x => pct(x.fts)], ["Both teams scored", x => pct(x.bt)], ["Over 2.5 goals", x => pct(x.o25)]];
+  const rows = [["Played", x => x.n], ["Won, drawn, lost", x => `<span style="white-space:nowrap">${x.w}–${x.d}–${x.l}</span>`], ["Points per game", x => x.ppg.toFixed(2)], ["Scored per game", x => x.gf.toFixed(2)], ["Conceded per game", x => x.ga.toFixed(2)], ["Clean sheets", x => pct(x.cs)], ["Failed to score", x => pct(x.fts)], ["Both teams scored", x => pct(x.bt)], ["Over 2.5 goals", x => pct(x.o25)]];
   const c = x => x ? null : "–";
   let h = `<h3>This season in numbers <small style="color:var(--mute);font-weight:500">all competitions</small></h3><div class="scroll"><table class="cmp"><tr><th style="text-align:left"></th><th>All</th><th>Home</th><th>Away</th></tr>${rows.map(([k, f]) => `<tr><td>${k}</td><td><b>${all ? f(all) : "–"}</b></td><td>${hm ? f(hm) : "–"}</td><td>${aw ? f(aw) : "–"}</td></tr>`).join("")}</table></div>`;
   const big = (sgn) => G.map(m => ({ m, d: (m.h === id ? m.hs - m.as : m.as - m.hs) })).filter(x => sgn * x.d > 0).sort((a, b) => sgn * (b.d - a.d))[0];
@@ -1057,13 +1063,16 @@ function availBlock(m) {
 /* ---------- likeliest scorers and top-rated player ---------- */
 function scorers(m) {
   const p = pred(m), lu = sumCache[m.id] && sumCache[m.id].lu, res = [];
-  for (const [side, id, lam] of [[0, m.h, p.lh], [1, m.a, p.la]]) {
+  const live = m.s === "in", ev = live && sumCache[m.id] && sumCache[m.id].ev || [];
+  // live: only the goals still to come count (p.lh/p.la include goals already scored)
+  for (const [side, id, lam] of [[0, m.h, live ? Math.max(0, p.lh - (+m.hs || 0)) : p.lh], [1, m.a, live ? Math.max(0, p.la - (+m.as || 0)) : p.la]]) {
     const out = new Set(availability(id, m).filter(x => x.sev >= 2).map(x => x.pid));
     const xi = lu && lu.length === 2 ? new Set(lu.find(t => t.side === side)?.xi.map(q => q[4]).filter(Boolean) || []) : null;
     const P = Object.values(DB.players).flat().filter(q => q.tid === id && q.pos !== "G" && q.app);
     const k = P.length || 1, tot = P.reduce((s, q) => s + q.g, 0);
     for (const q of P) { if (out.has(q.id)) continue; let share = (q.g + 0.15 * (q.app / 10)) / (tot + 0.15 * k); let mins = q.app ? Math.max(0.15, 1 - (q.sub || 0) / q.app * 0.7) : 0.5; if (xi) mins = xi.has(q.id) ? 0.9 : 0.2;
-      res.push({ q, side, p: 1 - Math.exp(-lam * 0.97 * share * mins / 0.75) }) }
+      const sc = ev.filter(e => /goal|penalty - scored/i.test(e[1]) && !/own|disallow|miss|saved/i.test(e[1]) && e[2] === side && e[3].split(", ")[0] === q.n).length;
+      res.push({ q, side, sc, p: 1 - Math.exp(-lam * 0.97 * share * mins / 0.75) }) }
   }
   return res.sort((a, b) => b.p - a.p);
 }
@@ -1072,13 +1081,13 @@ function watchBlock(m) {
   const S = scorers(m); if (!S.length) return "";
   const top = side => S.filter(x => x.side === side).slice(0, 3);
   const best = Object.values(DB.players).flat().filter(q => (q.tid === m.h || q.tid === m.a) && q.app >= 5 && !availability(q.tid, m).some(x => x.pid === q.id && x.sev >= 2)).map(q => ({ q, r: pRating(q) })).sort((a, b) => b.r - a.r)[0];
-  const li = x => `<div class="scr">${pPhoto(x.q)}<span><b>${esc(x.q.n)}</b><small>${esc(x.q.pos)} · ${x.q.g} goals in ${x.q.app} games</small></span><b class="scp"${xa("sc", m.id, x.q.id, x.p.toFixed(3))}>${pct(x.p)}</b></div>`;
-  return `<h3>Players to watch</h3><div class="scg"><div><p class="note" style="margin:0 0 6px"><b>${esc(tname(m.h))}</b> likeliest scorers</p>${top(0).map(li).join("") || `<p class="note">No player data.</p>`}</div><div><p class="note" style="margin:0 0 6px"><b>${esc(tname(m.a))}</b> likeliest scorers</p>${top(1).map(li).join("") || `<p class="note">No player data.</p>`}</div></div>${best ? `<p class="note">Highest Kickwise rating on the pitch: <b>${esc(best.q.n)}</b> (${esc(tname(best.q.tid))}) ${rBadge(best.r, best.q.id)}</p>` : ""}`;
+  const li = x => `<div class="scr">${pPhoto(x.q)}<span><b>${esc(x.q.n)}</b><small>${esc(x.q.pos)} · ${x.q.g} goal${x.q.g === 1 ? "" : "s"} in ${x.q.app} games${x.sc ? ` · <span style="color:var(--home)">scored today${x.sc > 1 ? " ×" + x.sc : ""}</span>` : ""}</small></span><b class="scp"${xa("sc", m.id, x.q.id, x.p.toFixed(3))}>${pct(x.p)}</b></div>`, live = m.s === "in", lbl = live ? "likeliest to score from here" : "likeliest scorers", none = `<p class="note">No squad stats for this team (ESPN only lists squads for the leagues Kickwise covers).</p>`;
+  return `<h3>Players to watch</h3><div class="scg"><div><p class="note" style="margin:0 0 6px"><b>${esc(tname(m.h))}</b> ${lbl}</p>${top(0).map(li).join("") || none}</div><div><p class="note" style="margin:0 0 6px"><b>${esc(tname(m.a))}</b> ${lbl}</p>${top(1).map(li).join("") || none}</div></div>${best ? `<p class="note">Highest Kickwise rating on the pitch: <b>${esc(best.q.n)}</b> (${esc(tname(best.q.tid))}) ${rBadge(best.r, best.q.id)}</p>` : ""}`;
 }
 function xScorer(m, pid, pv) {
-  const q = findP(pid), p = pred(m), side = q && q.tid === m.h ? 0 : 1, lam = side ? p.la : p.lh;
+  const q = findP(pid), p = pred(m), side = q && q.tid === m.h ? 0 : 1, live = m.s === "in", lam = live ? Math.max(0, side ? p.la - (+m.as || 0) : p.lh - (+m.hs || 0)) : side ? p.la : p.lh;
   if (!q) return "";
-  return `<h3>Why ${pct(+pv)} for ${esc(q.n)} to score</h3><p>${esc(tname(q.tid))} are expected to score ${lam.toFixed(2)} goals. ${esc(q.n)} has ${q.g} of the team's league goals this season in ${q.app} appearances${q.sub ? ` (${q.sub} off the bench)` : ""}, so Kickwise gives him that share of the expected goals, scaled by how many minutes he usually plays${sumCache[m.id] && sumCache[m.id].lu ? " and whether he's in today's starting line-up" : ""}.</p><p>The chance of at least one goal is then 1 − e<sup>−(his expected goals)</sup>. Players flagged as sent off or injured are left out.</p><p class="note">Not back-tested yet: treat it as a guide.</p>`;
+  return `<h3>Why ${pct(+pv)} for ${esc(q.n)} to score</h3><p>${esc(tname(q.tid))} are expected to score ${lam.toFixed(2)} ${live ? "more goals in the time left" : "goals"}. ${esc(q.n)} has ${q.g} of the team's league goals this season in ${q.app} appearances${q.sub ? ` (${q.sub} off the bench)` : ""}, so Kickwise gives him that share of the expected goals, scaled by how many minutes he usually plays${sumCache[m.id] && sumCache[m.id].lu ? " and whether he's in today's starting line-up" : ""}.</p><p>The chance of at least one goal is then 1 − e<sup>−(his expected goals)</sup>. Players flagged as sent off or injured are left out.</p><p class="note">Not back-tested yet: treat it as a guide.</p>`;
 }
 /* ---------- what if a key player is out ---------- */
 const whatIf = {};
@@ -1117,9 +1126,9 @@ function vSimulator(tab) {
 function simCustom(l, key, fx) {
   if (simPend[key]) return; simPend[key] = 1;
   try {
-    if (!simW) runSimAsync(l);
+    if (!simW && !simDead) runSimAsync(l);
     const tb = DB.tables[l]; sims["_" + key] = { n: fx.length, zones: zones(tb), dom: TF.DOM.includes(l) };
-    simW.postMessage({ sim: key, M, tab: tb, fx, n: 10000 });
+    simPost(key, tb, fx);
   } catch (e) { delete simPend[key] }
 }
 /* ---------- trends: points against expected points, team and player ---------- */

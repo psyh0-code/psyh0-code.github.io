@@ -1,8 +1,9 @@
 /* Topflight core: ESPN normalisers + prediction model. Shared by the page and the build script. */
 (function (root) {
 const C = {};
-C.COMPS = [["eng.1","Premier League"],["esp.1","LaLiga"],["ger.1","Bundesliga"],["ita.1","Serie A"],["fra.1","Ligue 1"],["uefa.champions","Champions League"],["uefa.europa","Europa League"],["uefa.europa.conf","Conference League"]];
-C.DOM = ["eng.1","esp.1","ger.1","ita.1","fra.1"];
+C.COMPS = [["eng.1","Premier League"],["esp.1","LaLiga"],["ger.1","Bundesliga"],["ita.1","Serie A"],["fra.1","Ligue 1"],["uefa.champions","Champions League"],["uefa.europa","Europa League"],["uefa.europa.conf","Conference League"],["eng.2","Championship"],["ned.1","Eredivisie"],["por.1","Primeira Liga"]];
+C.DOM = ["eng.1","esp.1","ger.1","ita.1","fra.1","eng.2","ned.1","por.1"];
+C.BIG5 = C.DOM.slice(0, 5);
 const num = v => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
 function ml2p(v) { v = parseFloat(v); if (!isFinite(v) || !v) return null; return v > 0 ? 100 / (v + 100) : -v / (-v + 100); }
 

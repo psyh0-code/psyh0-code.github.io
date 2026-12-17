@@ -1,7 +1,7 @@
 // Kickwise offline cache. App files: network first (2.5 s), cache if slow or offline.
 // data.json: served from cache at once (instant open, works offline), refreshed in the background.
 // Team logos and player photos: cached after first view.
-const C = "kickwise-v9", IMG = "kickwise-img", SHELL = ["./", "index.html", "core.js", "fitworker.js", "app.js", "data.json", "manifest.json", "icon-192.png", "icon-512.png", "privacy.html"];
+const C = "kickwise-v10", IMG = "kickwise-img", SHELL = ["./", "index.html", "core.js", "fitworker.js", "app.js", "data.json", "manifest.json", "icon-192.png", "icon-512.png", "privacy.html"];
 self.addEventListener("install", e => e.waitUntil(caches.open(C).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C && k !== IMG).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 const put = (req, r, name) => { if (r && (r.ok || r.type === "opaque")) { const cp = r.clone(); caches.open(name || C).then(c => c.put(req, cp)) } return r };
