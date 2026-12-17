@@ -1,0 +1,12 @@
+name: "💡 Suggest an idea"
+description: Something that would make Kickwise better
+title: "Idea: "
+labels: ["idea"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: What would you like Kickwise to do, and why would it help you?
+    validations:
+      required: true

@@ -14,9 +14,13 @@ const PLAYW = [["Bet builder", "Combo builder"], ["My bets (profit tracker)", "M
 const playw = h => PLAY ? PLAYW.reduce((t, [a, b]) => t.split(a).join(b), h) : h;
 let ELO = {}, DB = null, M = null, live = null, league = store.get("tf-league") || "eng.1";
 if (!NAME[league]) league = "eng.1";
-const ui = { ptype: "win", pt: "0.55", m: store.get("tf-mview") || "upcoming", t: "standings", p: "g", pos: "", team: "", mt: "pred" };
+const ui = { ptype: "win", pt: "0.55", m: store.get("tf-mview") || "upcoming", t: "standings", p: "r", pos: "", team: "", mt: "pred" };
 let favs = []; try { favs = JSON.parse(store.get("tf-favs") || "[]") } catch (e) { favs = [] }
 const isFav = id => favs.includes(String(id));
+let fcomps = []; try { fcomps = JSON.parse(store.get("tf-fcomp") || "[]") } catch (e) { fcomps = [] }
+const isFC = c => fcomps.includes(c);
+function toggleFC(c) { fcomps = isFC(c) ? fcomps.filter(x => x !== c) : fcomps.concat(c); store.set("tf-fcomp", JSON.stringify(fcomps)) }
+const compOrder = () => [...TF.COMPS.filter(c => isFC(c[0])), ...TF.COMPS.filter(c => !isFC(c[0]))];
 function toggleFav(id) { id = String(id); favs = isFav(id) ? favs.filter(x => x !== id) : favs.concat(id); store.set("tf-favs", JSON.stringify(favs)) }
 const sims = {}, liveDone = {}, rosterDone = {}, sumCache = {};
 
@@ -103,9 +107,10 @@ function spotlight(L, now) {
   const side = (id, p, cls) => `<div class="hs">${badge(id, true)}<b>${esc(tname(id))}</b><span class="${cls}">${pct(p)}</span></div>`;
   return `<button type="button" class="hero" data-m="${esc(m.id)}"><div class="hk">Match of the week · ${esc(dayLabel(dt))} ${tfmt.format(dt)}</div><div class="hr">${side(m.h, r.p[0], "ph")}<div class="hv">vs<small>Draw ${pct(r.p[1])}</small></div>${side(m.a, r.p[2], "pa")}</div>${probBar(r.p, true)}<div class="hf"><span>Model pick <b>${pk.p >= 0.55 ? (pk.k === 1 ? "Draw" : esc(tname(pk.k === 0 ? m.h : m.a))) : "Too close"}</b></span><span>Over 2.5 <b>${pct(r.o25)}</b></span><span>Both score <b>${pct(r.btts)}</b></span></div></button>`;
 }
+const fcRank = c => isFC(c) || Object.entries(CUPOF).some(([l, cs]) => isFC(l) && cs.includes(c)) ? 1 : 0;
 function vToday() {
   const now = new Date(), k = dkey(now), T = DB.matches.filter(m => SHOWN.has(m.c) && dkey(new Date(m.t)) === k);
-  const order = [...TF.COMPS.map(c => c[0]), ...CUPS];
+  const order = [...compOrder().map(c => c[0]), ...CUPS].sort((a, b) => (fcRank(b) - fcRank(a)));
   let h = "";
   if (!T.length) {
     const nx = DB.matches.find(m => SHOWN.has(m.c) && m.s === "pre" && +new Date(m.t) > +now);
@@ -183,9 +188,42 @@ function vStrength(tab) {
   return h + `</div><p class="note">Expected goals scored and conceded per game against an average ${esc(NAME[league])} side, from the model's ratings. Ratings weigh every result since the 2019-20 season across all eight competitions, adjust for the strength of each opponent, and count recent matches more. Sorted by expected goal difference; a shorter orange bar is a better defence.</p>`;
 }
 const PS = [
-  ["g", "Goals", p => p.g], ["a", "Assists", p => p.a], ["ga", "Goals + assists", p => p.g + p.a], ["sh", "Shots", p => p.sh], ["sot", "Shots on target", p => p.sot],
+  ["r", "Kickwise rating", p => p.app >= 3 ? pRating(p, league) : null, 3], ["g", "Goals", p => p.g], ["a", "Assists", p => p.a], ["ga", "Goals + assists", p => p.g + p.a], ["sh", "Shots", p => p.sh], ["sot", "Shots on target", p => p.sot],
   ["acc", "Shots on target %", p => p.sh >= 10 ? p.sot / p.sh : null, 1], ["conv", "Goals per shot", p => p.sh >= 10 ? p.g / p.sh : null, 1], ["gpa", "Goals per appearance", p => p.app >= 5 ? p.g / p.app : null, 2],
   ["fs", "Fouls won", p => p.fs], ["fc", "Fouls committed", p => p.fc], ["yc", "Yellow cards", p => p.yc], ["rc", "Red cards", p => p.rc], ["sv", "Saves", p => p.sv], ["svp", "Save %", p => p.sf >= 20 ? p.sv / p.sf : null, 1]];
+
+/* ---------- Kickwise player rating (from ESPN season stats, no official ratings exist in free data) ---------- */
+// per start: goals, assists, shots on target, other shots, fouls won (+); fouls, cards, own goals (-);
+// defenders/keepers/midfielders also share their team's goals-conceded rate; keepers: saves and goals conceded.
+// Few starts pull a rating toward average. Then each position is centred on 6.6 within its league, so a
+// defender is compared with defenders. Scale 3-10.
+const rateCache = new Map();
+function rawRate(p, l) {
+  if (!p || !p.app) return null;
+  const n = p.app, s = Math.max(n - (p.sub || 0) * 0.6, 1), d = x => (x || 0) / n;
+  const row = (DB.tables[l] || []).find(r => r.id === p.tid), def = 1.35 - (row && row.gp ? row.ga / row.gp : 1.35);
+  const raw = p.pos === "G" ? 6.3 + 0.15 * d(p.sv) - 0.45 * (d(p.gc) - 1.35) - d(p.rc) - 0.6 * d(p.og)
+    : 6.2 + 1.3 * d(p.g) + 0.9 * d(p.a) + 0.2 * d(p.sot) + 0.05 * d(p.sh - p.sot) + 0.08 * d(p.fs) - 0.06 * d(p.fc) - 0.25 * d(p.yc) - 1.2 * d(p.rc) - 0.6 * d(p.og) + (p.pos === "D" ? 0.7 : p.pos === "M" ? 0.35 : 0.15) * def;
+  return 6.2 + (raw - 6.2) * s / (s + 4);
+}
+function leagueOf(p) { for (const l in DB.players) if ((DB.players[l] || []).includes(p)) return l; return league }
+function pRating(p, l) {
+  if (!p || !p.app) return null;
+  l = l || leagueOf(p);
+  const P = DB.players[l] || [], key = l + "|" + P.length;
+  let med = rateCache.get(key);
+  if (!med) { med = {}; for (const pos of ["G", "D", "M", "F"]) { const R = P.filter(x => x.pos === pos && x.app >= 5).map(x => rawRate(x, l)).sort((a, b) => a - b); med[pos] = R.length ? R[R.length >> 1] : 6.4 } rateCache.set(key, med) }
+  const r = 6.6 + (rawRate(p, l) - (med[p.pos] ?? 6.4)) * 1.2;
+  return Math.max(3, Math.min(10, r));
+}
+const rCol = r => r >= 7.5 ? "#1db954" : r >= 7 ? "#7ccf5a" : r >= 6.5 ? "#d4b13a" : r >= 6 ? "#e08a3c" : "#d9534f";
+const rBadge = r => r == null ? "" : `<span class="rt" style="background:${rCol(r)}" title="Kickwise rating">${r.toFixed(1)}</span>`;
+// player photo from ESPN's image server when online; initials otherwise or when no photo exists
+function pPhoto(p, big) {
+  const ini = esc(String(p.n || "?").split(/\s+/).map(w => w[0]).filter(Boolean).slice(0, 2).join(""));
+  const img = live && /^\d+$/.test(String(p.id)) ? `<img src="https://a.espncdn.com/combiner/i?img=/i/headshots/soccer/players/full/${p.id}.png&w=${big ? 160 : 96}&h=${big ? 116 : 70}&scale=crop" alt="" loading="lazy" onerror="this.remove()">` : "";
+  return `<span class="pph${big ? " big" : ""}">${ini}${img}</span>`;
+}
 let cmp = []; try { cmp = JSON.parse(store.get("tf-cmp") || "[]") } catch (e) { cmp = [] }
 const findP = id => { for (const l in DB.players) { const p = (DB.players[l] || []).find(x => x.id === id); if (p) return p } return null };
 function compareBlock() {
@@ -194,10 +232,10 @@ function compareBlock() {
   if (ps.length === 1) return `<div class="panel"><div class="ph2">Compare <small>pick one more player with ⇄</small></div><p style="margin:0"><b>${esc(ps[0].n)}</b> <small style="color:var(--mute)">${esc(tname(ps[0].tid))}</small> <button type="button" class="tlink" data-cmpclr="1" style="color:var(--mute)">clear</button></p></div>`;
   const [A, B] = ps, per = (p, k) => p.app ? p[k] / p.app : 0, rate = (a, b) => b ? a / b : 0;
   const keeper = A.pos === "G" && B.pos === "G";
-  const rows = keeper ? [["Appearances", p => p.app], ["Saves", p => p.sv], ["Saves per game", p => per(p, "sv"), 2], ["Goals conceded", p => p.gc, 0, 1], ["Conceded per game", p => per(p, "gc"), 2, 1], ["Save rate", p => rate(p.sv, p.sv + p.gc), 1]]
-    : [["Appearances", p => p.app], ["Goals", p => p.g], ["Assists", p => p.a], ["Goals + assists per game", p => rate(p.g + p.a, p.app), 2], ["Shots", p => p.sh], ["Shots on target", p => p.sot], ["Shot accuracy", p => rate(p.sot, p.sh), 1], ["Goals per shot", p => rate(p.g, p.sh), 1], ["Fouls won", p => p.fs], ["Fouls committed", p => p.fc, 0, 1], ["Yellow cards", p => p.yc, 0, 1], ["Red cards", p => p.rc, 0, 1]];
+  const rows = keeper ? [["Kickwise rating", p => pRating(p), 2], ["Appearances", p => p.app], ["Saves", p => p.sv], ["Saves per game", p => per(p, "sv"), 2], ["Goals conceded", p => p.gc, 0, 1], ["Conceded per game", p => per(p, "gc"), 2, 1], ["Save rate", p => rate(p.sv, p.sv + p.gc), 1]]
+    : [["Kickwise rating", p => pRating(p), 2], ["Appearances", p => p.app], ["Goals", p => p.g], ["Assists", p => p.a], ["Goals + assists per game", p => rate(p.g + p.a, p.app), 2], ["Shots", p => p.sh], ["Shots on target", p => p.sot], ["Shot accuracy", p => rate(p.sot, p.sh), 1], ["Goals per shot", p => rate(p.g, p.sh), 1], ["Fouls won", p => p.fs], ["Fouls committed", p => p.fc, 0, 1], ["Yellow cards", p => p.yc, 0, 1], ["Red cards", p => p.rc, 0, 1]];
   const f = (v, d) => d === 1 ? Math.round(v * 100) + "%" : d === 2 ? v.toFixed(2) : v;
-  const hd = p => `<div class="cph">${badge(p.tid, true)}<b>${esc(p.n)}</b><small>${esc(tname(p.tid))} · ${esc(p.pos)}${p.age ? " · " + p.age : ""}</small></div>`;
+  const hd = p => `<div class="cph">${pPhoto(p, true)}<b>${esc(p.n)} ${rBadge(pRating(p))}</b><small>${esc(tname(p.tid))} · ${esc(p.pos)}${p.age ? " · " + p.age : ""}</small></div>`;
   let h = `<div class="panel cmpp"><div class="ph2">Head to head <button type="button" class="tlink" data-cmpclr="1" style="margin-left:auto;color:var(--mute);font-size:13px;font-family:Inter">clear</button></div><div class="cpt">${hd(A)}<span class="vs">vs</span>${hd(B)}</div>`;
   for (const [lab, fn, d, low] of rows) { const a = fn(A) || 0, b = fn(B) || 0, mx = Math.max(a, b) || 1, wa = a === b ? 0 : (low ? a < b : a > b) ? 1 : 2;
     h += `<div class="cr"><span class="${wa === 1 ? "w" : ""}">${f(a, d)}</span><div class="cb l"><i style="width:${a / mx * 100}%" class="${wa === 1 ? "w" : ""}"></i></div><small>${lab}</small><div class="cb"><i style="width:${b / mx * 100}%" class="${wa === 2 ? "w" : ""}"></i></div><span class="${wa === 2 ? "w" : ""}">${f(b, d)}</span></div>` }
@@ -217,10 +255,10 @@ function vPlayers() {
   let h = h0 + `<div class="ctl"><select id="ps" aria-label="Statistic">${PS.map(s => `<option value="${s[0]}"${s[0] === def[0] ? " selected" : ""}>${s[1]}</option>`).join("")}</select><select id="ppos" aria-label="Position"><option value="">All positions</option>${[["F", "Forwards"], ["M", "Midfielders"], ["D", "Defenders"], ["G", "Goalkeepers"]].map(([k, n]) => `<option value="${k}"${ui.pos === k ? " selected" : ""}>${n}</option>`).join("")}</select><select id="pteam" aria-label="Team"><option value="">All teams</option>${teams.map(t => `<option value="${esc(t)}"${ui.team === t ? " selected" : ""}>${esc(tname(t))}</option>`).join("")}</select></div>`;
   const rows = P.filter(p => (!ui.pos || p.pos === ui.pos) && (!ui.team || p.tid === ui.team)).map(p => ({ p, v: def[2](p) })).filter(x => x.v != null && x.v > 0).sort((a, b) => b.v - a.v).slice(0, 60);
   if (!rows.length) return h + `<p class="empty">No players match these filters.</p>`;
-  const fmt = v => def[3] === 1 ? Math.round(v * 100) + "%" : def[3] === 2 ? v.toFixed(2) : v;
-  h += `<div class="scroll"><table class="pt"><thead><tr><th>#</th><th style="text-align:left">Player</th><th>Apps</th><th>G</th><th>A</th><th class="hs">Shots</th><th>${esc(def[1])}</th></tr></thead><tbody>`;
-  h += rows.map((x, i) => `<tr><td>${i + 1}</td><td class="tn" style="max-width:none"><div><button type="button" class="cmpb" data-cmp="${esc(x.p.id)}" aria-pressed="${cmp.includes(x.p.id)}" aria-label="Compare ${esc(x.p.n)}" title="Compare">⇄</button> ${esc(x.p.n)} ${x.p.inj ? `<span class="inj">${esc(x.p.inj)}</span>` : ""}</div><small style="color:var(--mute)">${esc(tname(x.p.tid))} · ${esc(x.p.pos)}${x.p.age ? " · " + x.p.age : ""}</small></td><td>${x.p.app}${x.p.sub ? `<small style="color:var(--mute)"> (${x.p.sub})</small>` : ""}</td><td>${x.p.g}</td><td>${x.p.a}</td><td class="hs">${x.p.sh}</td><td class="pts">${fmt(x.v)}</td></tr>`).join("");
-  return h + `</tbody></table></div><p class="note">League matches only. Apps in brackets are appearances off the bench. Rate stats need at least 10 shots, 5 appearances or 20 shots faced.</p>`;
+  const fmt = v => def[3] === 3 ? rBadge(v) : def[3] === 1 ? Math.round(v * 100) + "%" : def[3] === 2 ? v.toFixed(2) : v;
+  h += `<div class="scroll"><table class="pt"><thead><tr><th>#</th><th style="text-align:left">Player</th><th>Apps</th><th>G</th><th>A</th><th class="hs">Shots</th>${def[0] === "r" ? "" : `<th>${esc(def[1])}</th>`}</tr></thead><tbody>`;
+  h += rows.map((x, i) => `<tr><td>${i + 1}</td><td class="tn" style="max-width:none"><div class="prow">${pPhoto(x.p)}<div><div><button type="button" class="cmpb" data-cmp="${esc(x.p.id)}" aria-pressed="${cmp.includes(x.p.id)}" aria-label="Compare ${esc(x.p.n)}" title="Compare">⇄</button> ${esc(x.p.n)} ${rBadge(x.p.app >= 3 ? pRating(x.p, league) : null)} ${x.p.inj ? `<span class="inj">${esc(x.p.inj)}</span>` : ""}</div><small style="color:var(--mute)">${esc(tname(x.p.tid))} · ${esc(x.p.pos)}${x.p.age ? " · " + x.p.age : ""}</small></div></div></td><td>${x.p.app}${x.p.sub ? `<small style="color:var(--mute)"> (${x.p.sub})</small>` : ""}</td><td>${x.p.g}</td><td>${x.p.a}</td><td class="hs">${x.p.sh}</td>${def[0] === "r" ? "" : `<td class="pts">${fmt(x.v)}</td>`}</tr>`).join("");
+  return h + `</tbody></table></div><p class="note">League matches only. Apps in brackets are appearances off the bench. Rate stats need at least 10 shots, 5 appearances or 20 shots faced. <b>Kickwise rating</b> (3 to 10): worked out from this season's league stats per start (goals, assists, shots on target, fouls won, cards, own goals, and for defenders and keepers how few goals their team lets in, plus saves for keepers), then compared with players in the same position in the same league, where 6.6 is average. Few appearances pull a rating toward average. It is not an official match rating.</p>`;
 }
 function vNews() {
   const N = DB.news[league] || [];
@@ -346,11 +384,11 @@ function render() {
   if (ae && ae.tagName === "SELECT" && $("view").contains(ae)) { renderHeld = true; return }
   renderHeld = false;
   for (const a of document.querySelectorAll("nav a")) a.setAttribute("aria-current", a.getAttribute("href") === "#" + tab() ? "page" : "false");
-  $("chips").innerHTML = TF.COMPS.map(([k, n]) => `<button type="button" data-l="${k}" aria-pressed="${k === league}"><i style="background:${CCOL[k]}"></i>${n}</button>`).join("");
+  $("chips").innerHTML = compOrder().map(([k, n]) => `<button type="button" data-l="${k}" aria-pressed="${k === league}"><i style="background:${CCOL[k]}"></i>${n}${isFC(k) ? `<span class="fcs" aria-label="favourite">★</span>` : ""}</button>`).join("");
   $("chips").querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "center" });
   if (!DB || !M) return;
   const TL = { matches: "Matches", table: "Table", picks: "Picks", players: "Players", news: "News", model: "Model" }, scoped = ["matches", "table", "players", "news"].includes(tab()) && !(tab() === "matches" && ui.m === "today");
-  $("view").innerHTML = playw(`<div class="phead"><span class="cm" style="background:${scoped ? CCOL[league] : "var(--acc)"}"></span><div><small>${scoped ? esc(TL[tab()]) : "Kickwise"}</small><h2>${scoped ? esc(NAME[league]) : tab() === "matches" ? "Today's games" : esc(TL[tab()])}</h2></div></div>` + VIEWS[tab()]() + (tab() === "picks" || tab() === "model" ? `<p class="note rg">18+. Kickwise shows predictions from a statistical model. They are estimates, not guarantees, and past results don't promise future ones. Kickwise doesn't take bets or link to bookmakers. If gambling stops being fun, free help is at <a href="https://www.begambleaware.org" target="_blank" rel="noopener">BeGambleAware</a>. <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a></p>` : ""));
+  $("view").innerHTML = playw(`<div class="phead"><span class="cm" style="background:${scoped ? CCOL[league] : "var(--acc)"}"></span><div><small>${scoped ? esc(TL[tab()]) : "Kickwise"}</small><h2>${scoped ? esc(NAME[league]) : tab() === "matches" ? "Today's games" : esc(TL[tab()])}</h2></div></div>` + (scoped ? `<button type="button" class="star cfav" data-cfav="${esc(league)}" aria-pressed="${isFC(league)}">${isFC(league) ? "★ Favourite competition" : "☆ Add " + esc(NAME[league]) + " to favourites"}</button>` : "") + VIEWS[tab()]() + (tab() === "picks" || tab() === "model" ? `<p class="note rg">18+. Kickwise shows predictions from a statistical model. They are estimates, not guarantees, and past results don't promise future ones. Kickwise doesn't take bets or link to bookmakers. If gambling stops being fun, free help is at <a href="https://www.begambleaware.org" target="_blank" rel="noopener">BeGambleAware</a>. <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a> · <a href="#" data-fbopen>Report a bug or suggest an idea</a></p>` : ""));
   status(); slipBar();
 }
 
@@ -586,6 +624,46 @@ function topPickList() {
   const now = Date.now();
   return DB.matches.filter(m => m.s === "pre" && MAIN.has(m.c) && canPredict(m) && +new Date(m.t) > now && +new Date(m.t) < now + 3 * 864e5).map(m => { const pk = pickOf(m); if (pk.p < 0.6 || (m.o && m.o.indexOf(Math.max(...m.o)) !== pk.k)) return null; return { m, p: pk.p, lab: pk.k === 1 ? "Draw" : tname(pk.k === 0 ? m.h : m.a) + " to win" } }).filter(Boolean).sort((a, b) => b.p - a.p);
 }
+
+/* ---------- feedback: bug reports and ideas ---------- */
+// where reports go: a Formspree form id (formspree.io/f/<id>); empty = GitHub issue fallback
+const FEEDBACK = { formspree: "", repo: "psyh0-code/psyh0-code.github.io" };
+let fbKind = "bug";
+function fbInfo() {
+  return `Page: ${tab()}${tab() === "matches" || tab() === "table" || tab() === "players" ? " / " + league : ""}${openId ? " / match " + openId : ""}\nData: ${DB ? DB.updated : "not loaded"} · ${live ? "live" : "saved copy"}\nScreen: ${innerWidth}x${innerHeight} · ${navigator.userAgent}`;
+}
+function feedbackSheet() {
+  const info = fbInfo(); openId = null;
+  const inp = "font:inherit;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--ink);width:100%;box-sizing:border-box";
+  $("sheet").innerHTML = `<div class="sh"><button class="x" type="button" data-close aria-label="Close">×</button><div class="meta">Help make Kickwise better</div></div><div class="sb"><div class="seg" role="group" aria-label="Type" style="margin-bottom:12px"><button type="button" data-fbk="bug" aria-pressed="${fbKind === "bug"}">🐞 Bug</button><button type="button" data-fbk="idea" aria-pressed="${fbKind === "idea"}">💡 Idea</button></div>
+<label for="fbmsg" class="note" style="display:block;margin:0 0 6px">${fbKind === "bug" ? "What went wrong? What did you expect to happen?" : "What would make Kickwise better for you?"}</label>
+<textarea id="fbmsg" rows="6" maxlength="4000" style="${inp};resize:vertical" placeholder="${fbKind === "bug" ? "e.g. The Picks menu won't open on my laptop" : "e.g. Add a dark-mode widget for my team"}"></textarea>
+${FEEDBACK.formspree ? `<label for="fbcontact" class="note" style="display:block;margin:10px 0 6px">Email, if you'd like a reply (optional)</label>
+<input id="fbcontact" type="email" autocomplete="email" style="${inp}" placeholder="you@example.com">` : ""}
+<details style="margin-top:10px"><summary class="note" style="cursor:pointer">Sent along to help fix bugs (no personal data)</summary><pre id="fbinfo" style="white-space:pre-wrap;font-size:12px;color:var(--mute);margin:6px 0 0">${esc(info)}</pre></details>
+<div style="display:flex;gap:8px;margin-top:14px"><button type="button" class="star" id="fbsend" style="background:var(--acc);color:var(--accInk);border-color:var(--acc);flex:1">${FEEDBACK.formspree ? "Send" : "Send on GitHub"}</button></div><p class="note" id="fbstatus" role="status">${FEEDBACK.formspree ? "" : "This opens GitHub with your report filled in. You need a free GitHub account to post it, and reports there are public, so please leave out personal details."}</p></div>`;
+  if (!$("sheet").open) $("sheet").showModal();
+  $("fbsend").onclick = feedbackSend;
+}
+async function feedbackSend() {
+  const msg = $("fbmsg").value.trim(), contact = ($("fbcontact")?.value || "").trim(), info = $("fbinfo").textContent, st = $("fbstatus");
+  if (msg.length < 5) { st.textContent = "Please write a few words first."; $("fbmsg").focus(); return }
+  const title = (fbKind === "bug" ? "Bug: " : "Idea: ") + msg.split("\n")[0].slice(0, 70);
+  if (FEEDBACK.formspree) {
+    $("fbsend").disabled = true; st.textContent = "Sending…";
+    try {
+      const r = await fetch("https://formspree.io/f/" + FEEDBACK.formspree, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ _subject: "Kickwise " + title, type: fbKind, message: msg, ...(contact ? { email: contact } : {}), info }) });
+      if (!r.ok) throw new Error(r.status);
+      $("sheet").querySelector(".sb").innerHTML = `<p style="font-size:18px;margin:8px 0">Thanks! 🙌</p><p class="note">Your ${fbKind === "bug" ? "bug report" : "idea"} was sent. ${contact ? "We'll reply by email if we need more details." : ""}</p><button type="button" class="star" data-close>Close</button>`;
+      return;
+    } catch (e) { $("fbsend").disabled = false; st.textContent = "Couldn't send right now. Check your connection, or send it as a GitHub issue below." }
+  }
+  const body = `${msg}\n\n---\n${info}`;
+  const url = `https://github.com/${FEEDBACK.repo}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
+  st.innerHTML = `GitHub opened in a new tab. If it didn't, <a href="${url}" target="_blank" rel="noopener">open it here</a>, or <a href="#" id="fbcopy">copy the text</a>.`;
+  $("fbcopy").onclick = ev => { ev.preventDefault(); navigator.clipboard?.writeText(title + "\n\n" + body).then(() => { st.textContent = "Copied." }, () => { }) };
+  if (!FEEDBACK.formspree) open(url, "_blank", "noopener");
+}
 /* ---------- pick tracker (logged by the daily job) ---------- */
 function vTrack() {
   const L = DB.plog || [], mode = ui.tk || "live", R = L.filter(e => mode === "live" ? !e.bt : e.bt);
@@ -631,7 +709,7 @@ function vBets() {
 }
 /* ---------- events ---------- */
 document.addEventListener("click", e => {
-  const b = e.target.closest("[data-l],[data-seg],[data-m],[data-close],[data-team],[data-mt],[data-fav],[data-add],[data-del],[data-delbet],[data-pal],[data-share],[data-cmp],[data-cmpclr],#refresh,#search,#theme,#openslip,#clearslip,#trackbet"); if (!b) return;
+  const b = e.target.closest("[data-l],[data-seg],[data-m],[data-close],[data-team],[data-mt],[data-fav],[data-add],[data-del],[data-delbet],[data-pal],[data-share],[data-cmp],[data-cmpclr],#refresh,#search,#theme,#fb,[data-fbk],[data-fbopen],[data-cfav],#openslip,#clearslip,#trackbet"); if (!b) return;
   if (b.dataset.add) { const [mid, k] = b.dataset.add.split("|"), i = slip.findIndex(l => l.mid === mid && l.k === k); if (i >= 0) slip.splice(i, 1); else slip.push({ mid, k }); saveSlip(); b.setAttribute("aria-pressed", i < 0); slipBar(); return }
   if (b.dataset.del) { const [mid, k] = b.dataset.del.split("|"); slip = slip.filter(l => !(l.mid === mid && l.k === k)); saveSlip(); slipBar(); builderSheet(); return }
   if (b.dataset.cmp) { const id = b.dataset.cmp; cmp = cmp.includes(id) ? cmp.filter(x => x !== id) : cmp.concat(id).slice(-2); store.set("tf-cmp", JSON.stringify(cmp)); render(); if (cmp.length === 2) window.scrollTo({ top: 0, behavior: "smooth" }); return }
@@ -649,8 +727,11 @@ document.addEventListener("click", e => {
   }
   if (b.dataset.delbet) { if (confirm("Delete this bet from your tracker?")) { bets = bets.filter(x => String(x.id) !== b.dataset.delbet); saveBets(); render() } return }
   if (b.id === "clearslip") { slip = []; saveSlip(); slipBar(); builderSheet(); return }
+  if (b.dataset.cfav) { toggleFC(b.dataset.cfav); render(); return }
   if (b.dataset.fav) { toggleFav(b.dataset.fav); teamSheet(b.dataset.fav); render(); return }
   if (b.id === "search") { searchSheet(); return }
+  if (b.id === "fb" || b.hasAttribute("data-fbopen")) { e.preventDefault(); feedbackSheet(); return }
+  if (b.dataset.fbk) { const m = $("fbmsg").value, c = $("fbcontact")?.value; fbKind = b.dataset.fbk; feedbackSheet(); $("fbmsg").value = m; if (c && $("fbcontact")) $("fbcontact").value = c; return }
   if (b.dataset.l) { league = b.dataset.l; store.set("tf-league", league); ui.team = ""; render(); go() }
   else if (b.dataset.seg) { ui[b.dataset.seg] = b.dataset.v; if (b.dataset.seg === "m") { store.set("tf-mview", b.dataset.v); if (b.dataset.v === "today") { render(); go(); return } } render() }
   else if (b.dataset.mt) { ui.mt = b.dataset.mt; const m = openM(); if (m) sheet(m.id) }
