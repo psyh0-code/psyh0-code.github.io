@@ -6,9 +6,9 @@ const API = "https://site.api.espn.com/apis/", S = API + "site/v2/sports/soccer/
 const NAME = Object.assign(Object.fromEntries(TF.COMPS), { "eng.fa": "FA Cup", "eng.league_cup": "League Cup", "esp.copa_del_rey": "Copa del Rey", "ger.dfb_pokal": "DFB-Pokal", "ita.coppa_italia": "Coppa Italia", "fra.coupe_de_france": "Coupe de France" });
 const MAIN = new Set(TF.COMPS.map(c => c[0]));
 const CUPOF = { "eng.1": ["eng.fa", "eng.league_cup"], "eng.2": ["eng.fa", "eng.league_cup"], "esp.1": ["esp.copa_del_rey"], "ger.1": ["ger.dfb_pokal"], "ita.1": ["ita.coppa_italia"], "fra.1": ["fra.coupe_de_france"] };
-const CUPS = Object.values(CUPOF).flat(), SHOWN = new Set([...MAIN, ...CUPS]);
+const CUPS = [...new Set(Object.values(CUPOF).flat())], SHOWN = new Set([...MAIN, ...CUPS]);
 document.documentElement.dataset.pal = "gold";
-let PLAY = false; try { if (new URLSearchParams(location.search).get("app") === "play") store.set("tf-play", "1"); PLAY = store.get("tf-play") === "1" } catch (e) { }
+let PLAY = false, IN_APP = false; try { if (new URLSearchParams(location.search).get("app") === "play") store.set("tf-play", "1"); if (/[?&]src=android/.test(location.search) || /^android-app:/.test(document.referrer)) store.set("tf-inapp", "1"); PLAY = store.get("tf-play") === "1"; IN_APP = PLAY || store.get("tf-inapp") === "1" } catch (e) { }
 // Store edition wording (Google Play): predictions language, no betting calls to action
 const PLAYW = [["Bet builder", "Combo builder"], ["My bets (profit tracker)", "My tracked picks"], ["Track this bet", "Save this combo"], ["Track bet", "Save"], ["Worth it only at odds of", "Fair odds"], ["Enter the odds you actually got and your stake.", "Enter the odds and a stake to follow it."], ["+ Slip", "+ Combo"]];
 const playw = h => PLAY ? PLAYW.reduce((t, [a, b]) => t.split(a).join(b), h) : h;
@@ -39,7 +39,8 @@ const tlink = id => `<button type="button" class="tlink" data-team="${esc(id)}">
 const seg = (name, cur, opts) => `<div class="seg" role="group">${opts.map(([k, l]) => `<button type="button" data-seg="${name}" data-v="${k}" aria-pressed="${k === cur}">${l}</button>`).join("")}</div>`;
 const probBar = (p, big) => `<div class="${big ? "bigbar" : "pb"}" aria-hidden="true"><i class="h" style="width:${p[0] * 100}%"></i><i class="d" style="width:${p[1] * 100}%"></i><i class="a" style="width:${p[2] * 100}%"></i></div>`;
 const leagueMatches = l => DB.matches.filter(m => m.c === l);
-const matchesFor = l => DB.matches.filter(m => m.c === l || (CUPOF[l] && CUPOF[l].includes(m.c)));
+// a league's list includes its domestic cup games that involve one of its teams
+const matchesFor = l => { const ids = CUPOF[l] && new Set((DB.tables[l] || []).map(r => r.id)); return DB.matches.filter(m => m.c === l || (ids && CUPOF[l].includes(m.c) && (!ids.size || ids.has(m.h) || ids.has(m.a)))) };
 function form(id, n) { return DB.matches.filter(m => m.done && m.hs != null && (m.h === id || m.a === id)).slice(-(n || 5)).map(m => { const me = m.h === id ? m.hs : m.as, op = m.h === id ? m.as : m.hs; return me > op ? "W" : me < op ? "L" : "D" }) }
 const fhtml = f => `<span class="fm">${(f || []).map(x => `<i class="f${x}" title="${x}">${x}</i>`).join("")}</span>`;
 
@@ -433,7 +434,7 @@ function render() {
   if (chipsH !== lastChips) { lastChips = chipsH; $("chips").innerHTML = chipsH; $("chips").querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "center" }) }
   if (!DB || !M) return;
   const TL = { matches: "Matches", table: "Table", picks: "Picks", players: "Players", news: "News", model: "Model" }, scoped = ["matches", "table", "players", "news"].includes(tab()) && !(tab() === "matches" && ui.m === "today");
-  const viewH = playw(`<div class="phead"><span class="cm" style="background:${scoped ? CCOL[league] : "var(--acc)"}"></span><div><small>${scoped ? esc(TL[tab()]) : "Kickwise"}</small><h2>${scoped ? esc(NAME[league]) : tab() === "matches" ? "Today's games" : esc(TL[tab()])}</h2></div></div>` + (scoped ? `<button type="button" class="star cfav" data-cfav="${esc(league)}" aria-pressed="${isFC(league)}">${isFC(league) ? "★ Favourite competition" : "☆ Add " + esc(NAME[league]) + " to favourites"}</button>` : "") + VIEWS[tab()]() + (tab() === "picks" || tab() === "model" ? `<p class="note rg">18+. Kickwise shows predictions from a statistical model. They are estimates, not guarantees, and past results don't promise future ones. Kickwise doesn't take bets or link to bookmakers. If gambling stops being fun, free help is at <a href="https://www.begambleaware.org" target="_blank" rel="noopener">BeGambleAware</a>. <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a> · <a href="#" data-fbopen>Report a bug or suggest an idea</a></p>` : ""));
+  const viewH = playw(`<div class="phead"><span class="cm" style="background:${scoped ? CCOL[league] : "var(--acc)"}"></span><div><small>${scoped ? esc(TL[tab()]) : "Kickwise"}</small><h2>${scoped ? esc(NAME[league]) : tab() === "matches" ? "Today's games" : esc(TL[tab()])}</h2></div></div>` + (scoped ? `<button type="button" class="star cfav" data-cfav="${esc(league)}" aria-pressed="${isFC(league)}">${isFC(league) ? "★ Favourite competition" : "☆ Add " + esc(NAME[league]) + " to favourites"}</button>` : "") + VIEWS[tab()]() + (tab() === "picks" || tab() === "model" ? `<p class="note rg">18+. Kickwise shows predictions from a statistical model. They are estimates, not guarantees, and past results don't promise future ones. Kickwise doesn't take bets or link to bookmakers. If gambling stops being fun, free help is at <a href="https://www.begambleaware.org" target="_blank" rel="noopener">BeGambleAware</a>. <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a> · <a href="#" data-fbopen>Report a bug or suggest an idea</a>${IN_APP ? "" : ` · <a href="download.html" target="_blank" rel="noopener">Get the Android app</a>`}</p>` : ""));
   // only touch the page when something actually changed, so a live refresh doesn't reset hover, focus or images
   if (viewH !== lastView) {
     const where = tab() + "|" + league + "|" + ui.m, v = $("view");
