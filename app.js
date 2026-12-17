@@ -339,7 +339,12 @@ function status() {
   const at = live && liveDone[league] ? liveDone[league] : new Date(DB.updated);
   $("status").innerHTML = live && liveDone[league] ? `<span class="dot"></span>Live · ${tfmt.format(at)}` : `<span class="dot off"></span>Saved ${sdfmt.format(at)}, ${tfmt.format(at)}`;
 }
+let renderHeld = false;
+// a background refresh must not rebuild the page while a dropdown in it is open (on a computer that closes the list)
 function render() {
+  const ae = document.activeElement;
+  if (ae && ae.tagName === "SELECT" && $("view").contains(ae)) { renderHeld = true; return }
+  renderHeld = false;
   for (const a of document.querySelectorAll("nav a")) a.setAttribute("aria-current", a.getAttribute("href") === "#" + tab() ? "page" : "false");
   $("chips").innerHTML = TF.COMPS.map(([k, n]) => `<button type="button" data-l="${k}" aria-pressed="${k === league}"><i style="background:${CCOL[k]}"></i>${n}</button>`).join("");
   $("chips").querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "center" });
@@ -655,7 +660,9 @@ document.addEventListener("click", e => {
   else if (b.id === "refresh") { if (live === false) live = null; go(true) }
 });
 document.addEventListener("input", e => { if (e.target.id === "q") searchRun(e.target.value) });
+document.addEventListener("focusout", e => { if (e.target.tagName === "SELECT" && renderHeld) setTimeout(render, 0) });
 document.addEventListener("change", e => {
+  if (e.target.tagName === "SELECT") e.target.blur();
   if (e.target.id === "ptype") { ui.ptype = e.target.value; ui.pt = e.target.value === "win" ? "0.55" : "0.8"; render(); return }
   if (e.target.id === "ps") ui.p = e.target.value; else if (e.target.id === "ppos") ui.pos = e.target.value; else if (e.target.id === "pteam") ui.team = e.target.value; else return;
   render();
