@@ -184,14 +184,14 @@ C.sampler = function (M, m) {
 C.simulate = function (M, table, fixtures, n, sigma) {
   n = n || 10000; sigma = sigma == null ? 0.15 : sigma;
   const ids = table.map(r => r.id), idx = {}; ids.forEach((id, i) => (idx[id] = i));
-  const fx = fixtures.filter(m => m.h in idx && m.a in idx).map(m => { const [lh, la] = C.lambdas(M, m); return [idx[m.h], idx[m.a], lh, la]; });
+  const fx = fixtures.filter(m => m.h in idx && m.a in idx).map(m => { const [lh, la] = C.lambdas(M, m); return [idx[m.h], idx[m.a], lh, la, m.fix || null]; });  // m.fix = [home goals, away goals] for a result chosen by the user
   const T = ids.length, pos = Array.from({ length: T }, () => new Float64Array(T)), ptsSum = new Float64Array(T), gdSum = new Float64Array(T);
   const P = new Float64Array(T), G = new Float64Array(T), F = new Float64Array(T), D = new Float64Array(T), order = ids.map((_, i) => i);
   const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
   const poisson = l => { const L = Math.exp(-l); let k = 0, p = 1; do { k++; p *= Math.random(); } while (p > L); return k - 1; };
   for (let s = 0; s < n; s++) {
     for (let i = 0; i < T; i++) { P[i] = table[i].pts; G[i] = table[i].gd; F[i] = table[i].gf; D[i] = sigma * gauss(); }
-    for (const [h, a, lh, la] of fx) { const k = Math.exp(D[h] - D[a]); const x = poisson(lh * k), y = poisson(la / k); G[h] += x - y; G[a] += y - x; F[h] += x; F[a] += y; if (x > y) P[h] += 3; else if (x < y) P[a] += 3; else { P[h]++; P[a]++; } }
+    for (const [h, a, lh, la, fix] of fx) { const k = Math.exp(D[h] - D[a]); const x = fix ? fix[0] : poisson(lh * k), y = fix ? fix[1] : poisson(la / k); G[h] += x - y; G[a] += y - x; F[h] += x; F[a] += y; if (x > y) P[h] += 3; else if (x < y) P[a] += 3; else { P[h]++; P[a]++; } }
     order.sort((i, j) => P[j] - P[i] || G[j] - G[i] || F[j] - F[i] || Math.random() - 0.5);
     for (let r = 0; r < T; r++) pos[order[r]][r]++;
     for (let i = 0; i < T; i++) { ptsSum[i] += P[i]; gdSum[i] += G[i]; }
