@@ -1,0 +1,5 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": { "namespace": "android_app", "package_name": "com.kickwise.football",
+    "sha256_cert_fingerprints": ["D1:B5:47:D4:88:AE:6C:8C:E8:E9:A6:EE:17:FB:52:64:9D:C3:1A:B2:D1:68:E4:8B:E5:21:CB:BF:1C:84:5C:C8", "PLAY_APP_SIGNING_SHA256_GOES_HERE"] }
+}]
