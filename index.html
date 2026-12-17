@@ -1,6 +1,6 @@
 <!DOCTYPE html>
-<html lang="en">
-<head>
+<html lang="en" translate="no">
+<head><meta name="google" content="notranslate">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kickwise football</title>
@@ -28,6 +28,11 @@ header{background:var(--top);color:#eef3f8;position:sticky;top:0;z-index:5;box-s
 .pph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top;background:var(--card2)}
 .pph.big{width:64px;height:64px;font-size:18px;margin:0 auto 6px}
 .cfav{margin:0 0 14px}
+.prev p{line-height:1.6;font-size:14.5px}.prev .lede{font-size:15.5px}
+.verdict{border:1px solid color-mix(in srgb,var(--acc) 40%,transparent);background:color-mix(in srgb,var(--acc) 7%,transparent);border-radius:14px;padding:12px 14px;margin:12px 0 6px}.verdict b{color:var(--acc);font-size:13px;text-transform:uppercase;letter-spacing:.08em}.verdict p{margin:6px 0 8px}
+.pteam{border-top:1px solid var(--line);padding-top:12px;margin-top:14px}.ptitle{display:flex;align-items:center;gap:8px;font-size:16px}.ptitle small{color:var(--mute);margin-left:auto;font-size:12px}
+.lastg{display:grid;gap:4px;font-size:13px}.lastg small{color:var(--mute)}
+.fr{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:5px;font-size:11px;font-weight:800;color:#0b0b0d}.fr.W{background:#3ecf8e}.fr.D{background:#9aa3ad}.fr.L{background:#e5654b}
 .whyp{margin:14px 0}.whyh{font-size:15px;line-height:1.5;margin:0 0 12px}
 .why{padding:10px 0;border-top:1px solid var(--line)}.why p{margin:6px 0 0;font-size:13.5px;line-height:1.5;color:var(--ink)}
 .wk{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.wk b{font-size:14px}
@@ -279,8 +284,6 @@ nav a svg{display:none}
 
 /* ===== Kickwise premium ===== */
 :root,:root[data-pal=gold]{--bg0:#08080a;--c1:#17161b;--c2:#0f0e13;--c3:#1e1c23;--bd:#2c2832;--bd2:#1d1b22;--sb1:#0d0c10ee;--sb2:#08080aee;--acc:#d4af37;--acc2:#f5dd96;--acc3:#a8842a;--accInk:#141006;--home:#3cc99a;--home2:#22a478;--away:#e8794f;--away2:#d0563a;--drawbar:#3d3a45;--heroGlow:#3a2f12;--glow1:#d4af3724;--glow2:#6b4f1a1f;--glow3:#d4af370f}
-:root[data-pal=emerald]{--bg0:#03100c;--c1:#0d2219;--c2:#081811;--c3:#123023;--bd:#1b3d2f;--bd2:#11281f;--sb1:#061510ee;--sb2:#03100cee;--acc:#e2bb57;--acc2:#f7e1a0;--acc3:#b8912f;--accInk:#10150c;--home:#45d9a0;--home2:#25b07c;--away:#f08a5d;--away2:#d9653f;--drawbar:#2f4a3f;--heroGlow:#1a5a40;--glow1:#e2bb571f;--glow2:#1f8a5e26;--glow3:#45d9a012}
-:root[data-pal=platinum]{--bg0:#05070c;--c1:#141925;--c2:#0d111a;--c3:#1a2030;--bd:#262e3f;--bd2:#181e2b;--sb1:#0a0e16ee;--sb2:#05070cee;--acc:#d6dde8;--acc2:#ffffff;--acc3:#9eabbf;--accInk:#0b0f16;--home:#5fd3aa;--home2:#38b088;--away:#f0907a;--away2:#d86a55;--drawbar:#343c4e;--heroGlow:#253a5c;--glow1:#c9d6ff1a;--glow2:#3b5bdb1f;--glow3:#5fd3aa0d}
 :root{color-scheme:dark;--bg:var(--bg0);--card:var(--c2);--card2:var(--c3);--ink:#f4f2ee;--mute:#9a97a3;--line:var(--bd);--draw:#8b8896;--top:var(--bg0)}
 :root[data-theme=light]{color-scheme:dark}
 body{background:radial-gradient(900px 520px at 85% -120px,var(--glow1),transparent 70%),radial-gradient(800px 600px at -10% 10%,var(--glow2),transparent 70%),radial-gradient(700px 500px at 60% 110%,var(--glow3),transparent 70%),var(--bg0);background-attachment:fixed;font-size:15px;letter-spacing:.1px}
@@ -358,7 +361,7 @@ dialog::backdrop{background:#02060cd9}
 <body>
 <header>
  <div class="wrap">
-  <div class="brand"><svg class="logo" width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--acc2)"/><stop offset="1" style="stop-color:var(--acc3)"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#lg)"/><path d="M8 22 14 15l4 4 7-9" fill="none" stroke="var(--accInk)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="25" cy="10" r="2.6" fill="var(--accInk)"/></svg><h1 id="brandname">Kick<b>wise</b></h1><div class="st"><span id="status">Loading…</span><button id="refresh" type="button" aria-label="Refresh data" class="ib"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button><button id="theme" type="button" aria-label="Change colour theme" title="Change colour theme" class="ib"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.9 1.2-1.8-.5-1-.1-2.2 1.1-2.2H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10z"/><circle cx="7.5" cy="11" r="1.2" fill="currentColor"/><circle cx="10.5" cy="7" r="1.2" fill="currentColor"/><circle cx="15" cy="7.5" r="1.2" fill="currentColor"/></svg></button><button id="fb" type="button" aria-label="Report a bug or suggest an idea" title="Report a bug or suggest an idea" class="ib"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M12 8v4"/><circle cx="12" cy="15.5" r=".6" fill="currentColor"/></svg></button><button id="search" type="button" aria-label="Search teams and players" class="ib"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button></div></div>
+  <div class="brand"><svg class="logo" width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--acc2)"/><stop offset="1" style="stop-color:var(--acc3)"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#lg)"/><path d="M8 22 14 15l4 4 7-9" fill="none" stroke="var(--accInk)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="25" cy="10" r="2.6" fill="var(--accInk)"/></svg><h1 id="brandname">Kick<b>wise</b></h1><div class="st"><span id="status">Loading…</span><button id="refresh" type="button" aria-label="Refresh data" class="ib"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button><button id="fb" type="button" aria-label="Report a bug or suggest an idea" title="Report a bug or suggest an idea" class="ib"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M12 8v4"/><circle cx="12" cy="15.5" r=".6" fill="currentColor"/></svg></button><button id="search" type="button" aria-label="Search teams and players" class="ib"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button></div></div>
   <div class="chips scroll" id="chips" role="toolbar" aria-label="Competition"></div>
  </div>
  <nav class="wrap" id="tabs" aria-label="Sections">
