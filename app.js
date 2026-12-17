@@ -48,7 +48,7 @@ async function loadSnapshot() {
   const r = await fetch("data.json"); const total = +r.headers.get("content-length") || 0;
   if (!r.body || !r.body.getReader) return r.json();
   const rd = r.body.getReader(), parts = []; let got = 0;
-  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; const el = $("loadmsg"); if (el) el.textContent = `Loading match data… ${(got / 1048576).toFixed(1)} MB${total ? " of " + (total / 1048576).toFixed(1) + " MB" : ""}`; }
+  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; const el = $("loadtxt") || $("loadmsg"); if (el) el.textContent = `Loading match data… ${(got / 1048576).toFixed(1)} MB${total ? " of " + (total / 1048576).toFixed(1) + " MB" : ""}`; }
   return JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()));
 }
 async function getJ(u) { const r = await fetch(u); if (!r.ok) throw new Error(r.status); return r.json() }
@@ -126,7 +126,7 @@ function spotlight(L, now) {
   const str = id => (M.att[id] || 0) - (M.def[id] || 0);
   const m = up.reduce((b, x) => str(x.h) + str(x.a) > str(b.h) + str(b.a) ? x : b), r = pred(m), pk = pickOf(m), dt = new Date(m.t);
   const side = (id, p, cls) => `<div class="hs">${badge(id, true)}<b>${esc(tname(id))}</b><span class="${cls}">${pct(p)}</span></div>`;
-  return `<button type="button" class="hero" data-m="${esc(m.id)}"><div class="hk">Match of the week · ${esc(dayLabel(dt))} ${tfmt.format(dt)}</div><div class="hr">${side(m.h, r.p[0], "ph")}<div class="hv">vs<small>Draw ${pct(r.p[1])}</small></div>${side(m.a, r.p[2], "pa")}</div>${probBar(r.p, true)}<div class="hf"><span>Model pick <b>${pk.p >= 0.55 ? (pk.k === 1 ? "Draw" : esc(tname(pk.k === 0 ? m.h : m.a))) : "Too close"}</b></span><span>Over 2.5 <b>${pct(r.o25)}</b></span><span>Both score <b>${pct(r.btts)}</b></span></div></button>`;
+  return `<button type="button" class="hero" data-m="${esc(m.id)}"><div class="hk">Match of the week · ${esc(dayLabel(dt))} ${tfmt.format(dt)}</div><div class="hr">${side(m.h, r.p[0], "ph")}<div class="hv">vs<small>Draw ${pct(r.p[1])}</small></div>${side(m.a, r.p[2], "pa")}</div>${probBar(r.p, true)}<div class="hf"><span>Model pick <b>${pk.p >= 0.55 ? (pk.k === 1 ? "Draw" : esc(tname(pk.k === 0 ? m.h : m.a))) : "Too close"}</b></span><span>Over 2.5 <b>${pct(r.o25)}</b></span><span>Both score <b>${pct(r.btts)}</b></span></div>${heroWhy(m)}</button>`;
 }
 const fcRank = c => isFC(c) || Object.entries(CUPOF).some(([l, cs]) => isFC(l) && cs.includes(c)) ? 1 : 0;
 function vToday() {
@@ -191,9 +191,24 @@ function runSim(l) {
   for (const m of leagueMatches(l)) if (m.s !== "post" && ids.has(m.h) && ids.has(m.a) && !/postp|canc/i.test(m.det) && cnt[m.h] < maxG && cnt[m.a] < maxG) { fx.push(m.s === "in" ? Object.assign({}, m, { s: "pre" }) : m); cnt[m.h]++; cnt[m.a]++ }
   const res = TF.simulate(M, tab, fx, 10000); return sims[l] = { res, n: fx.length, zones: zones(tab), dom };
 }
+// season simulation in the background worker, so the Table tab never stalls
+let simW = null; const simPend = {};
+function runSimAsync(l) {
+  if (simPend[l]) return; simPend[l] = 1;
+  const done = () => { delete simPend[l]; if (tab() === "table") render() };
+  try {
+    if (!simW) { simW = new Worker("fitworker.js"); simW.onmessage = e => { const d = e.data, L = d.sim; if (d.res) sims[L] = Object.assign(sims["_" + L], { res: d.res }); else runSim(L); delete simPend[L]; if (tab() === "table") render() }; simW.onerror = ev => { ev.preventDefault?.(); simW = null; for (const k in simPend) { runSim(k); delete simPend[k] } if (tab() === "table") render() } }
+    const tb = DB.tables[l], dom = TF.DOM.includes(l), maxG = dom ? 2 * (tb.length - 1) : 8, cnt = {};
+    for (const r of tb) cnt[r.id] = r.gp;
+    const ids = new Set(tb.map(r => r.id)), fx = [];
+    for (const m of leagueMatches(l)) if (m.s !== "post" && ids.has(m.h) && ids.has(m.a) && !/postp|canc/i.test(m.det) && cnt[m.h] < maxG && cnt[m.a] < maxG) { fx.push(m.s === "in" ? Object.assign({}, m, { s: "pre" }) : m); cnt[m.h]++; cnt[m.a]++ }
+    sims["_" + l] = { n: fx.length, zones: zones(tb), dom };
+    simW.postMessage({ sim: l, M, tab: tb, fx, n: 10000 });
+  } catch (e) { runSim(l); done() }
+}
 function heat(p, col) { return `<td class="heat" style="background:color-mix(in srgb, ${col} ${Math.round(Math.min(1, p) * 85)}%, transparent)">${p >= 0.995 ? "✓" : p < 0.001 ? "–" : pct(p)}</td>` }
 function vForecast(tab) {
-  if (!sims[league]) { setTimeout(() => { runSim(league); render() }, 30); return `<p class="empty">Simulating the rest of the season 10,000 times…</p>` }
+  if (!sims[league]) { runSimAsync(league); return `<p class="empty">Simulating the rest of the season 10,000 times…</p>` }
   const S = sims[league], rows = S.res.map((r, i) => ({ ...r, row: tab[i] })).sort((a, b) => b.pts - a.pts || b.gd - a.gd);
   const cols = [{ n: S.dom ? "Champion" : "Top spot", f: r => r.pos[0], c: "var(--acc)" }].concat(S.zones.map(z => ({ n: z.n, f: r => z.ranks.reduce((s, k) => s + (r.pos[k - 1] || 0), 0), c: z.c || "#3ddc97" })));
   let h = `<div class="scroll"><table class="fc"><thead><tr><th style="text-align:left">Team</th><th>Pts now</th><th>Proj. pts</th>${cols.map(c => `<th>${esc(c.n)}</th>`).join("")}</tr></thead><tbody>`;
@@ -446,6 +461,7 @@ function predTab(m) {
   if (!canPredict(m)) return `<p class="empty">No prediction for this match.</p>`;
   const p = pred(m), live = m.s === "in";
   let h = `<h3>${live ? "Live win probability" : "Win probability"}</h3>${probBar(p.p, 1)}<div class="prob"><div><b style="color:var(--home)">${pct(p.p[0])}</b><span>${esc(tname(m.h))}</span></div><div><b>${pct(p.p[1])}</b><span>Draw</span></div><div><b style="color:var(--away)">${pct(p.p[2])}</b><span>${esc(tname(m.a))}</span></div></div>`;
+  h += whyBlock(m);
   if (p.blended) h += `<table class="cmp" style="margin-top:10px"><tr><th></th><th>Home</th><th>Draw</th><th>Away</th></tr><tr><td>Goals model</td><td>${pct(p.model[0])}</td><td>${pct(p.model[1])}</td><td>${pct(p.model[2])}</td></tr><tr><td>Bookmaker, margin removed</td><td>${pct(p.market[0])}</td><td>${pct(p.market[1])}</td><td>${pct(p.market[2])}</td></tr><tr><td><b>Kickwise (blend)</b></td><td><b>${pct(p.p[0])}</b></td><td><b>${pct(p.p[1])}</b></td><td><b>${pct(p.p[2])}</b></td></tr></table>`;
   else if (!live) h += `<p class="note">No bookmaker odds for this match yet, so this combines Kickwise's two models only.</p>`;
   if (m.lx) h += `<p class="note">Adjusted for today's lineups: ${esc(tname(m.h))} are missing about ${m.lx[0].toFixed(1)} of their regular starters, ${esc(tname(m.a))} about ${m.lx[1].toFixed(1)}.</p>`;
@@ -499,9 +515,10 @@ function teamSheet(id) {
   let h = `<div class="sh"><button class="x" type="button" data-close aria-label="Close">×</button><div class="vs" style="grid-template-columns:1fr"><div class="side">${badge(id, 1)}<span style="font-size:20px">${esc(tname(id))}</span></div></div><div class="meta">${esc(NAME[l])}${row ? ` · #${row.rank} · ${row.pts} pts from ${row.gp} games` : ""}</div><button type="button" class="star" data-fav="${esc(id)}" aria-pressed="${isFav(id)}">${isFav(id) ? "★ Favourite" : "☆ Add to favourites"}</button></div><div class="sb">`;
   h += `<h3>Ratings</h3><div class="kv"><div><b>${r.gf.toFixed(2)}</b><span>Expected scored per game (#${rk("gf")} in league)</span></div><div><b>${r.ga.toFixed(2)}</b><span>Expected conceded per game (#${rk("ga")})</span></div>${sim ? `<div><b>${sim.pts.toFixed(1)}</b><span>Projected final points</span></div><div><b>${pct(sim.pos[0])}</b><span>Chance to win the league</span></div>` : ""}</div>`;
   h += `<h3>Form</h3>${fhtml(form(id, 10))}`;
+  h += teamAnalytics(id);
   if (nx.length) h += `<h3>Next matches</h3>` + nx.map(line).join("");
   if (res.length) h += `<h3>Recent results</h3>` + res.map(line).join("");
-  if (top.length) h += `<h3>Top players this league season</h3><table class="cmp"><tr><th style="text-align:left">Player</th><th>Apps</th><th>G</th><th>A</th><th>Shots</th></tr>${top.map(p => `<tr><td>${esc(p.n)} <small style="color:var(--mute)">${esc(p.pos)}</small></td><td>${p.app}</td><td>${p.g}</td><td>${p.a}</td><td>${p.sh}</td></tr>`).join("")}</table>`;
+  if (top.length) h += `<h3>Top players this league season</h3><table class="cmp"><tr><th style="text-align:left">Player</th><th>Apps</th><th>G</th><th>A</th><th>Shots</th></tr>${top.map(p => `<tr><td><div class="prow">${pPhoto(p)}<span>${esc(p.n)} ${rBadge(p.app >= 3 ? pRating(p, l) : null)} <small style="color:var(--mute)">${esc(p.pos)}</small></span></div></td><td>${p.app}</td><td>${p.g}</td><td>${p.a}</td><td>${p.sh}</td></tr>`).join("")}</table>`;
   if (inj.length) h += `<h3>Injury list</h3><p class="note">${inj.map(p => esc(p.n) + " (" + esc(p.inj) + ")").join(", ")}</p>`;
   $("sheet").innerHTML = h + `</div>`; if (!$("sheet").open) $("sheet").showModal(); $("sheet").scrollTop = 0;
 }
@@ -653,6 +670,80 @@ function topPickList() {
   return DB.matches.filter(m => m.s === "pre" && MAIN.has(m.c) && canPredict(m) && +new Date(m.t) > now && +new Date(m.t) < now + 3 * 864e5).map(m => { const pk = pickOf(m); if (pk.p < 0.6 || (m.o && m.o.indexOf(Math.max(...m.o)) !== pk.k)) return null; return { m, p: pk.p, lab: pk.k === 1 ? "Draw" : tname(pk.k === 0 ? m.h : m.a) + " to win" } }).filter(Boolean).sort((a, b) => b.p - a.p);
 }
 
+/* ---------- "Why this prediction": plain-language breakdown of every factor the model uses ---------- */
+function whyFactors(m) {
+  const p = pred(m), l = m.c, rh = rating(m.h, l), ra = rating(m.a, l), H = tname(m.h), A = tname(m.a), F = [];
+  const lgAvg = Math.exp((M.mc[l] ?? Math.log(1.35)) + (M.hc[l] || 0) / 2);
+  const str = r => r.gf / r.ga, sh = str(rh), sa = str(ra);
+  // 1 team quality
+  const better = sh >= sa ? H : A, ratio = Math.max(sh, sa) / Math.min(sh, sa);
+  F.push({ k: "Team strength", side: sh >= sa ? 0 : 2, w: Math.min(1, Math.log(ratio) / 1.2), txt: `${esc(H)} score about ${rh.gf.toFixed(1)} and concede ${rh.ga.toFixed(1)} goals a game against an average side; ${esc(A)} ${ra.gf.toFixed(1)} and ${ra.ga.toFixed(1)} (league average ${lgAvg.toFixed(1)}). ${ratio < 1.15 ? "On quality they are close to level." : `${esc(better)} are clearly the stronger team, about ${ratio.toFixed(1)}× on the model's scale.`} Recent games count more than old ones.` });
+  // 2 home advantage
+  const hf = Math.exp((M.home || 0) + (M.hc[l] || 0) + ((M.ht && M.ht[m.h]) || 0));
+  if (!m.neutral) F.push({ k: "Home advantage", side: 0, w: Math.min(1, Math.log(Math.max(hf, 1)) / 0.4), txt: `Playing at home is worth about ${Math.round((hf - 1) * 100)}% more goals for ${esc(H)} in this competition${M.ht && M.ht[m.h] ? ", including their own home record" : ""}.` });
+  // 3 form
+  const fh = form(m.h), fa = form(m.a), pts = f => f.reduce((s, r) => s + (r === "W" ? 3 : r === "D" ? 1 : 0), 0), ph = pts(fh), pa = pts(fa);
+  if (fh.length && fa.length) F.push({ k: "Recent form", side: ph > pa + 2 ? 0 : pa > ph + 2 ? 2 : 1, w: Math.min(1, Math.abs(ph - pa) / 9), txt: `Last five: ${esc(H)} ${fh.join("")} (${ph} pts), ${esc(A)} ${fa.join("")} (${pa} pts). ${Math.abs(ph - pa) <= 2 ? "Similar form." : `${esc(ph > pa ? H : A)} arrive in better shape.`}` });
+  // 4 table
+  const T = DB.tables[l] || [], th = T.find(r => r.id === m.h), ta = T.find(r => r.id === m.a);
+  if (th && ta) F.push({ k: "League table", side: th.rank < ta.rank - 3 ? 0 : ta.rank < th.rank - 3 ? 2 : 1, w: Math.min(1, Math.abs(th.rank - ta.rank) / 12), txt: `${esc(H)} are ${ordinal(th.rank)} with ${th.pts} points from ${th.gp} games, ${esc(A)} ${ordinal(ta.rank)} with ${ta.pts} from ${ta.gp}.` });
+  // 5 second model
+  const e = ELO[m.id];
+  if (e) { const ek = e.indexOf(Math.max(...e)); F.push({ k: "Second opinion (Elo)", side: ek, w: Math.min(1, Math.abs(e[0] - e[2]) * 1.5), txt: `Kickwise's separate Elo model, built only from results, gives ${pct(e[0])} / ${pct(e[1])} / ${pct(e[2])}. It makes up 30% of the model's view${Math.abs(e[0] - p.dc[0]) > 0.08 ? ` and ${e[0] > p.dc[0] ? "rates " + esc(H) : "rates " + esc(A)} higher than the goals model does` : " and agrees with the goals model"}.` }) }
+  // 6 lineups
+  if (m.lx) { const d = m.lx[1] - m.lx[0]; F.push({ k: "Missing starters", side: d > 0.5 ? 0 : d < -0.5 ? 2 : 1, w: Math.min(1, Math.abs(d) / 3), txt: `From today's lineups, ${esc(H)} are without about ${m.lx[0].toFixed(1)} regular starters and ${esc(A)} about ${m.lx[1].toFixed(1)}.` }) }
+  else if (m.s === "pre") F.push({ k: "Missing starters", side: 1, w: 0, txt: `Lineups aren't out yet. Once they are (about an hour before kickoff) the prediction adjusts for missing regulars.` });
+  // 7 stakes
+  if (m.mo && (m.mo[0] || m.mo[1])) F.push({ k: "What's at stake", side: m.mo[0] && !m.mo[1] ? 2 : m.mo[1] && !m.mo[0] ? 0 : 1, w: 0.3, txt: `${m.mo[0] && m.mo[1] ? "Neither team" : esc(m.mo[0] ? H : A)} ${m.mo[0] && m.mo[1] ? "has" : "has"} little left to play for in the table, which slightly lowers effort in the model.` });
+  // 8 bookmakers
+  if (p.market) { const bk = p.market.indexOf(Math.max(...p.market)), mk = p.model.indexOf(Math.max(...p.model)); F.push({ k: "Bookmakers", side: bk, w: Math.min(1, Math.abs(p.market[0] - p.market[2]) * 1.5), txt: `With their margin removed, bookmakers price it ${pct(p.market[0])} / ${pct(p.market[1])} / ${pct(p.market[2])}. ${bk === mk ? "They agree with the model on the favourite." : "They disagree with the model on the favourite."} Because they react to team news, their view gets ${Math.round((M.w || 0.9) * 100)}% of the final number.` }) }
+  // 9 head to head (context only)
+  const past = DB.matches.filter(x => x.done && x.id !== m.id && ((x.h === m.h && x.a === m.a) || (x.h === m.a && x.a === m.h)));
+  if (past.length) { let w = 0, d = 0, lo = 0; for (const x of past) { const me = x.h === m.h ? x.hs : x.as, op = x.h === m.h ? x.as : x.hs; me > op ? w++ : me < op ? lo++ : d++ } F.push({ k: "Head to head", side: 1, w: 0, txt: `Since 2019-20: ${esc(H)} ${w} wins, ${d} draws, ${esc(A)} ${lo} wins. Shown for context: tests found old meetings don't add accuracy beyond team strength, so the model doesn't use them.` }) }
+  // 10 draw tendency
+  if (M.dr && M.dr[l] && Math.abs(M.dr[l] - 1) > 0.03) F.push({ k: "League draw rate", side: 1, w: Math.min(1, Math.abs(M.dr[l] - 1) * 5), txt: `${esc(NAME[l])} games end level ${M.dr[l] > 1 ? "more" : "less"} often than the goals model alone expects, so draws are nudged ${M.dr[l] > 1 ? "up" : "down"} by ${Math.round(Math.abs(M.dr[l] - 1) * 100)}%.` });
+  return { p, F };
+}
+function heroWhy(m) {
+  try { const { p, F } = whyFactors(m), top = F.slice().sort((a, b) => b.w - a.w).filter(f => f.w > 0.05).slice(0, 2);
+    return `<div class="hwhy"><p>${whyHeadline(m, p)}</p>${top.map(f => `<span>${esc(f.k)}</span>`).join("")}<span class="hmore">Why →</span></div>` } catch (e) { return "" }
+}
+function ordinal(n) { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]) }
+function whyHeadline(m, p) {
+  const P = p.p, k = P.indexOf(Math.max(...P)), H = esc(tname(m.h)), A = esc(tname(m.a));
+  const who = k === 0 ? H : k === 2 ? A : "A draw";
+  const strength = P[k] >= 0.65 ? "clear favourites" : P[k] >= 0.5 ? "favourites" : "slight favourites";
+  const lead = k === 1 ? `Kickwise sees this as one of the tighter games: a draw is the single most likely result at ${pct(P[1])}.` : P[k] < 0.42 ? `Too close to call: ${who} edge it at ${pct(P[k])}, with a draw ${pct(P[1])}.` : `${who} are ${strength} at ${pct(P[k])}.`;
+  const fs = p.grid && p.grid.find(g => k === 0 ? g[0] > g[1] : k === 2 ? g[1] > g[0] : g[0] === g[1]);
+  return `${lead} Expected goals ${p.lh.toFixed(1)}–${p.la.toFixed(1)}${fs ? `; likeliest ${k === 1 ? "draw" : (k === 0 ? H : A) + " win"} ${fs[0]}–${fs[1]}` : ""}.`;
+}
+function whyBlock(m, full) {
+  if (!canPredict(m) || m.done || m.s === "in") return "";
+  const { p, F } = whyFactors(m), H = tname(m.h), A = tname(m.a);
+  const sideLab = s => s === 0 ? esc(H) : s === 2 ? esc(A) : "Neutral";
+  const row = f => `<div class="why"><div class="wk"><b>${f.k}</b><span class="wside s${f.side}">${f.w > 0.05 ? "Favours " + sideLab(f.side) : "Neutral"}</span></div><div class="wbar"><i class="s${f.side}" style="width:${Math.max(4, Math.round(f.w * 100))}%"></i></div><p>${f.txt}</p></div>`;
+  const ranked = F.slice().sort((a, b) => b.w - a.w);
+  let h = `<div class="panel whyp"><div class="ph2">Why Kickwise thinks this</div><p class="whyh">${whyHeadline(m, p)}</p>${ranked.map(row).join("")}`;
+  return h + `<p class="note" style="margin-bottom:0">Bars show how strongly each factor leans one way. Predictions are estimates, not guarantees.</p></div>`;
+}
+
+// season splits for a team: every competition this season, home and away
+function teamAnalytics(id) {
+  const now = new Date(), y0 = now.getUTCMonth() >= 6 ? now.getUTCFullYear() : now.getUTCFullYear() - 1, from = Date.UTC(y0, 6, 1);
+  const G = DB.matches.filter(m => m.done && m.hs != null && (m.h === id || m.a === id) && +new Date(m.t) >= from);
+  if (G.length < 3) return "";
+  const split = L => { const n = L.length; if (!n) return null; let w = 0, d = 0, gf = 0, ga = 0, cs = 0, fts = 0, bt = 0, o25 = 0;
+    for (const m of L) { const me = m.h === id ? m.hs : m.as, op = m.h === id ? m.as : m.hs; me > op ? w++ : me === op && d++; gf += me; ga += op; if (!op) cs++; if (!me) fts++; if (me && op) bt++; if (me + op > 2) o25++ }
+    return { n, w, d, l: n - w - d, gf: gf / n, ga: ga / n, cs: cs / n, fts: fts / n, bt: bt / n, o25: o25 / n, ppg: (3 * w + d) / n } };
+  const all = split(G), hm = split(G.filter(m => m.h === id)), aw = split(G.filter(m => m.a === id));
+  const rows = [["Played", x => x.n], ["Won-drawn-lost", x => `${x.w}-${x.d}-${x.l}`], ["Points per game", x => x.ppg.toFixed(2)], ["Scored per game", x => x.gf.toFixed(2)], ["Conceded per game", x => x.ga.toFixed(2)], ["Clean sheets", x => pct(x.cs)], ["Failed to score", x => pct(x.fts)], ["Both teams scored", x => pct(x.bt)], ["Over 2.5 goals", x => pct(x.o25)]];
+  const c = x => x ? null : "–";
+  let h = `<h3>This season in numbers <small style="color:var(--mute);font-weight:500">all competitions</small></h3><div class="scroll"><table class="cmp"><tr><th style="text-align:left"></th><th>All</th><th>Home</th><th>Away</th></tr>${rows.map(([k, f]) => `<tr><td>${k}</td><td><b>${all ? f(all) : "–"}</b></td><td>${hm ? f(hm) : "–"}</td><td>${aw ? f(aw) : "–"}</td></tr>`).join("")}</table></div>`;
+  const big = (sgn) => G.map(m => ({ m, d: (m.h === id ? m.hs - m.as : m.as - m.hs) })).filter(x => sgn * x.d > 0).sort((a, b) => sgn * (b.d - a.d))[0];
+  const bw = big(1), bl = big(-1), fmtG = x => `${x.m.h === id ? "vs" : "at"} ${esc(tname(x.m.h === id ? x.m.a : x.m.h))} ${x.m.h === id ? x.m.hs : x.m.as}–${x.m.h === id ? x.m.as : x.m.hs}`;
+  if (bw || bl) h += `<p class="note">${bw ? `Biggest win: ${fmtG(bw)}. ` : ""}${bl ? `Heaviest defeat: ${fmtG(bl)}.` : ""}</p>`;
+  return h;
+}
 /* ---------- feedback: bug reports and ideas ---------- */
 // where reports go: a Formspree form id (formspree.io/f/<id>); empty = GitHub issue fallback
 const FEEDBACK = { formspree: "", repo: "psyh0-code/psyh0-code.github.io" };

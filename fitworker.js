@@ -4,6 +4,7 @@ let XM = [];
 onmessage = e => {
   const d = e.data;
   if (d.xm) { XM = d.xm; return }
+  if (d.sim) { try { postMessage({ sim: d.sim, res: TF.simulate(d.M, d.tab, d.fx, d.n) }) } catch (err) { postMessage({ sim: d.sim, err: String(err) }) } return }
   try { postMessage({ id: d.id, M: TF.fit(XM.length ? d.m.concat(XM) : d.m, d.now, { init: d.init || undefined, dr: d.dr }) }) }
   catch (err) { postMessage({ id: d.id, err: String(err && err.message || err) }) }
 };
