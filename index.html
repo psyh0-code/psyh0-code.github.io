@@ -28,6 +28,7 @@ header{background:var(--top);color:#eef3f8;position:sticky;top:0;z-index:5;box-s
 .pph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top;background:var(--card2)}
 .pph.big{width:64px;height:64px;font-size:18px;margin:0 auto 6px}
 .cfav{margin:0 0 14px}
+@media (prefers-reduced-motion:no-preference){#view.enter{animation:vin .18s ease-out}@keyframes vin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}}
 .fcs{color:var(--acc);margin-left:2px;font-size:12px}
 .chips button[aria-pressed=true] .fcs{color:inherit}
 .wrap{max-width:1000px;margin:0 auto;padding:0 14px}
@@ -241,7 +242,7 @@ body{background:radial-gradient(1200px 600px at 50% -200px,light-dark(#e6f0dc,#1
 header{background:linear-gradient(180deg,#081322ee 0%,#0c1a2bee 100%);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 .brand{gap:10px}.brand .logo{flex:none;filter:drop-shadow(0 2px 6px color-mix(in srgb,var(--acc) 27%,transparent))}
 .brand h1{font-size:28px;letter-spacing:.3px}
-.chips button{display:inline-flex;align-items:center;gap:7px;backdrop-filter:blur(6px)}
+.chips button{display:inline-flex;align-items:center;gap:7px}
 .chips button i{width:8px;height:8px;border-radius:50%;flex:none}
 .chips button[aria-pressed=true]{box-shadow:0 4px 14px color-mix(in srgb,var(--acc) 25%,transparent)}
 nav a{display:flex;flex-direction:column;align-items:center;gap:2px}
@@ -302,11 +303,11 @@ h2.sec{font-size:26px;color:#fff}
 .kpi>div{border-radius:18px}.kpi>div b{background:linear-gradient(90deg,#fff,var(--acc));-webkit-background-clip:text;background-clip:text;color:transparent}
 table{border-radius:16px}th{color:#8a9bb2;font-weight:600;text-transform:uppercase;font-size:11.5px;letter-spacing:.06em}
 dialog{background:var(--c2);border:1px solid var(--bd);box-shadow:0 30px 80px #000c}
-dialog::backdrop{background:#02060ccc;backdrop-filter:blur(6px)}
+dialog::backdrop{background:#02060cd9}
 .chips button{border-color:var(--bd);background:var(--c2)}
 /* computer: sidebar layout */
 @media (min-width:1024px){
-  header{position:fixed;top:0;left:0;bottom:0;width:264px;display:flex;flex-direction:column;overflow-y:auto;background:linear-gradient(180deg,var(--sb1),var(--sb2));border-right:1px solid var(--bd2);box-shadow:none;padding:18px 14px}
+  header{backdrop-filter:none;-webkit-backdrop-filter:none;position:fixed;top:0;left:0;bottom:0;width:264px;display:flex;flex-direction:column;overflow-y:auto;background:linear-gradient(180deg,var(--sb1),var(--sb2));border-right:1px solid var(--bd2);box-shadow:none;padding:18px 14px}
   header>.wrap{display:contents}
   .brand{order:0;flex-wrap:wrap;padding:4px 8px 18px}.brand h1{font-size:30px}
   .brand .st{flex-basis:100%;margin:10px 0 0;text-align:left;display:flex;flex-wrap:wrap;align-items:center;gap:6px}.brand .st #status{flex:0 0 100%;margin-bottom:4px}.brand .st button.ib{margin-left:0}

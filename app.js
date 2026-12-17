@@ -83,6 +83,27 @@ function refit(fromSnap) {
   if (fromSnap && DB.fit) { M = Object.assign({}, TF.DEF, DB.fit, { mu: 0, home: 0, rho: TF.DEF.rho, w: TF.DEF.w, shrink: TF.DEF.shrink }); return }
   M = TF.fit(fitSet(), new Date().toISOString(), { init: M || undefined, dr: DB.fit && DB.fit.dr });
 }
+// live updates: only re-learn when a result is new (a live score ticking doesn't change team ratings),
+// and do the heavy refit in a background worker so scrolling and taps never stall.
+let doneSig = "", fitW = null, fitBusy = false, fitAgain = false, fitId = 0;
+function doneSignature() { let n = 0, g = 0; for (const m of DB.matches) if (m.done) { n++; g += (+m.hs || 0) * 7 + (+m.as || 0) * 3 + (m.lx ? 1 : 0) } return n + ":" + g }
+function relearn() {
+  predCache.clear();
+  const sig = doneSignature(); if (sig === doneSig) return;
+  doneSig = sig; TF.prep(DB.matches); TF.motivation(DB.matches); ELO = TF.elo(DB.matches).p; refitAsync();
+}
+function refitAsync() {
+  if (fitBusy) { fitAgain = true; return }
+  try {
+    if (!fitW) {
+      fitW = new Worker("fitworker.js");
+      fitW.onmessage = e => { fitBusy = false; if (e.data.M) { M = e.data.M; predCache.clear() } else { refit() } if (fitAgain) { fitAgain = false; refitAsync() } else render() };
+      fitW.onerror = ev => { ev.preventDefault?.(); fitW = null; fitBusy = false; refit(); predCache.clear(); render() };
+      if (XM.length) fitW.postMessage({ xm: XM });
+    }
+    fitBusy = true; fitW.postMessage({ id: ++fitId, m: DB.matches, now: new Date().toISOString(), init: M, dr: DB.fit && DB.fit.dr });
+  } catch (e) { fitW = null; fitBusy = false; refit(); predCache.clear() }
+}
 const predCache = new Map();
 function pred(m) { const k = m.id + m.s + m.hs + m.as + m.clk + (m.o ? m.o.join() : "") + (m.lx ? m.lx.join() : ""); if (!predCache.has(k)) predCache.set(k, TF.predict(M, m, { elo: ELO[m.id] })); return predCache.get(k) }
 const canPredict = m => !m.done && m.h && m.a && !/postp|canc|susp|abd/i.test(m.det);
@@ -379,16 +400,23 @@ function status() {
 }
 let renderHeld = false;
 // a background refresh must not rebuild the page while a dropdown in it is open (on a computer that closes the list)
+let lastChips = "", lastView = "", lastWhere = "";
 function render() {
   const ae = document.activeElement;
   if (ae && ae.tagName === "SELECT" && $("view").contains(ae)) { renderHeld = true; return }
   renderHeld = false;
   for (const a of document.querySelectorAll("nav a")) a.setAttribute("aria-current", a.getAttribute("href") === "#" + tab() ? "page" : "false");
-  $("chips").innerHTML = compOrder().map(([k, n]) => `<button type="button" data-l="${k}" aria-pressed="${k === league}"><i style="background:${CCOL[k]}"></i>${n}${isFC(k) ? `<span class="fcs" aria-label="favourite">★</span>` : ""}</button>`).join("");
-  $("chips").querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "center" });
+  const chipsH = compOrder().map(([k, n]) => `<button type="button" data-l="${k}" aria-pressed="${k === league}"><i style="background:${CCOL[k]}"></i>${n}${isFC(k) ? `<span class="fcs" aria-label="favourite">★</span>` : ""}</button>`).join("");
+  if (chipsH !== lastChips) { lastChips = chipsH; $("chips").innerHTML = chipsH; $("chips").querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "center" }) }
   if (!DB || !M) return;
   const TL = { matches: "Matches", table: "Table", picks: "Picks", players: "Players", news: "News", model: "Model" }, scoped = ["matches", "table", "players", "news"].includes(tab()) && !(tab() === "matches" && ui.m === "today");
-  $("view").innerHTML = playw(`<div class="phead"><span class="cm" style="background:${scoped ? CCOL[league] : "var(--acc)"}"></span><div><small>${scoped ? esc(TL[tab()]) : "Kickwise"}</small><h2>${scoped ? esc(NAME[league]) : tab() === "matches" ? "Today's games" : esc(TL[tab()])}</h2></div></div>` + (scoped ? `<button type="button" class="star cfav" data-cfav="${esc(league)}" aria-pressed="${isFC(league)}">${isFC(league) ? "★ Favourite competition" : "☆ Add " + esc(NAME[league]) + " to favourites"}</button>` : "") + VIEWS[tab()]() + (tab() === "picks" || tab() === "model" ? `<p class="note rg">18+. Kickwise shows predictions from a statistical model. They are estimates, not guarantees, and past results don't promise future ones. Kickwise doesn't take bets or link to bookmakers. If gambling stops being fun, free help is at <a href="https://www.begambleaware.org" target="_blank" rel="noopener">BeGambleAware</a>. <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a> · <a href="#" data-fbopen>Report a bug or suggest an idea</a></p>` : ""));
+  const viewH = playw(`<div class="phead"><span class="cm" style="background:${scoped ? CCOL[league] : "var(--acc)"}"></span><div><small>${scoped ? esc(TL[tab()]) : "Kickwise"}</small><h2>${scoped ? esc(NAME[league]) : tab() === "matches" ? "Today's games" : esc(TL[tab()])}</h2></div></div>` + (scoped ? `<button type="button" class="star cfav" data-cfav="${esc(league)}" aria-pressed="${isFC(league)}">${isFC(league) ? "★ Favourite competition" : "☆ Add " + esc(NAME[league]) + " to favourites"}</button>` : "") + VIEWS[tab()]() + (tab() === "picks" || tab() === "model" ? `<p class="note rg">18+. Kickwise shows predictions from a statistical model. They are estimates, not guarantees, and past results don't promise future ones. Kickwise doesn't take bets or link to bookmakers. If gambling stops being fun, free help is at <a href="https://www.begambleaware.org" target="_blank" rel="noopener">BeGambleAware</a>. <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a> · <a href="#" data-fbopen>Report a bug or suggest an idea</a></p>` : ""));
+  // only touch the page when something actually changed, so a live refresh doesn't reset hover, focus or images
+  if (viewH !== lastView) {
+    const where = tab() + "|" + league + "|" + ui.m, v = $("view");
+    lastView = viewH; v.innerHTML = viewH;
+    if (where !== lastWhere) { lastWhere = where; v.classList.remove("enter"); void v.offsetWidth; v.classList.add("enter") }
+  }
   status(); slipBar();
 }
 
@@ -754,8 +782,8 @@ addEventListener("hashchange", () => { render(); scrollTo(0, 0); if (tab() === "
 async function players() { if (live && !rosterDone[league]) { await liveRosters(league); if (tab() === "players") render() } }
 async function go(force) {
   const l = league;
-  if (live !== false && tab() === "matches" && ui.m === "today") { $("status").textContent = "Updating…"; const got = await Promise.all(TF.COMPS.map(([c]) => liveLeague(c, force))); if (got.some(Boolean)) { TF.prep(DB.matches); TF.motivation(DB.matches); ELO = TF.elo(DB.matches).p; refit(); predCache.clear() } render(); return }
-  if (live !== false) { $("status").textContent = "Updating…"; const got = await liveLeague(l, force); if (got) { TF.prep(DB.matches); TF.motivation(DB.matches); ELO = TF.elo(DB.matches).p; refit(); predCache.clear() } }
+  if (live !== false && tab() === "matches" && ui.m === "today") { $("status").textContent = "Updating…"; const got = await Promise.all(TF.COMPS.map(([c]) => liveLeague(c, force))); if (got.some(Boolean)) relearn(); render(); return }
+  if (live !== false) { $("status").textContent = "Updating…"; const got = await liveLeague(l, force); if (got) relearn(); }
   if (l === league) { render(); if (tab() === "players") players(); preKick(l) }
 }
 // right before kickoff: pull confirmed lineups for matches starting within 90 minutes and re-run predictions
@@ -776,6 +804,6 @@ try { if ("serviceWorker" in navigator && location.protocol === "https:" && !/cl
 (async () => {
   render();
   try { DB = await loadSnapshot() } catch (e) { $("view").innerHTML = `<p class="empty">Couldn't load the app's data. Check your connection and reload.</p>`; return }
-  unpackX(); TF.prep(DB.matches); TF.motivation(DB.matches); ELO = TF.elo(DB.matches).p; refit(true); render(); go();
+  unpackX(); TF.prep(DB.matches); TF.motivation(DB.matches); ELO = TF.elo(DB.matches).p; refit(true); doneSig = doneSignature(); render(); go();
 })();
 }
