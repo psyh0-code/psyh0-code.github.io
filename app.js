@@ -224,10 +224,11 @@ function rail() {
 }
 function vMatches() { return `<div class="lay"><div class="lmain">${vMatches0()}</div>${rail()}</div>` }
 function vMatches0() {
-  if (ui.m === "today") return seg("m", ui.m, [["today", "Today"], ["upcoming", "Upcoming"], ["results", "Results"]]) + vToday();
+  if (ui.m === "my") return seg("m", ui.m, [["my", "My day"], ["today", "Today"], ["upcoming", "Upcoming"], ["results", "Results"]]) + vMyDay();
+  if (ui.m === "today") return seg("m", ui.m, [["my", "My day"], ["today", "Today"], ["upcoming", "Upcoming"], ["results", "Results"]]) + yestBlock() + vToday();
   const L = matchesFor(league), now = Date.now(), lv = L.filter(m => m.s === "in");
   const list = ui.m === "upcoming" ? L.filter(m => m.s === "pre" && +new Date(m.t) > now - 3 * 36e5).slice(0, 50) : L.filter(m => m.s === "post").slice(-50).reverse();
-  let h = seg("m", ui.m, [["today", "Today"], ["upcoming", "Upcoming"], ["results", "Results"]]);
+  let h = seg("m", ui.m, [["my", "My day"], ["today", "Today"], ["upcoming", "Upcoming"], ["results", "Results"]]);
   if (favs.length) {
     const fm = DB.matches.filter(m => (isFav(m.h) || isFav(m.a)) && (m.s === "in" || (m.s === "pre" && +new Date(m.t) < now + 8 * 864e5 && +new Date(m.t) > now - 3 * 36e5) || (m.s === "post" && +new Date(m.t) > now - 3 * 864e5))).slice(0, 8);
     h += `<div class="day yt" style="color:var(--ink)">Your teams <button type="button" class="star alb" data-alerts aria-pressed="${alertsOn}">${alertsOn ? "🔔 Alerts on" : "🔕 Turn on goal alerts"}</button></div>` + (fm.length ? fm.map(m => `<div class="note" style="margin:6px 2px 4px">${esc(m.s === "in" ? "Live now" : dayLabel(new Date(m.t)))} · ${esc(NAME[m.c] || "")}</div>` + card(m)).join("") : `<p class="note">No games for your teams in the next 8 days.</p>`);
@@ -377,7 +378,7 @@ function vNews() {
   if (!N.length) return `<p class="empty">No news right now.</p>`;
   return `<div class="news">` + N.map(n => `<a class="nw" href="${esc(/^https:/.test(n.u) ? n.u : "#")}" target="_blank" rel="noopener"><h3>${esc(n.h)}</h3><p>${esc(n.d)}</p><small>ESPN · ${esc(ago(n.t))}</small></a>`).join("") + `</div>`;
 }
-function vModel() { return trackBlock() + vModel0() }
+function vModel() { return `<button type="button" class="star howb" data-how>How Kickwise works, in plain words →</button>` + trackBlock() + vModel0() }
 function vModel0() {
   const B = DB.bt, m = B.model, b = B.base;
   let h = `<h2 class="sec" style="margin-top:0">The model picked the right result in ${Math.round(m.acc * 100)}% of ${m.n.toLocaleString("en-GB")} past matches</h2>`;
@@ -444,11 +445,12 @@ function vPicksEasy(type) {
 }
 function vPicks() {
   const P = DB.bt && DB.bt.picks, K = DB.mk; if (!P) return `<p class="empty">Picks need the latest data.</p>`;
-  const typeSeg = DB.easy ? `<div class="ctl"><select id="ptype" aria-label="Pick type"><option value="win"${ui.ptype === "win" ? " selected" : ""}>Winner picks</option><option value="dch"${ui.ptype === "dch" ? " selected" : ""}>Win or draw picks (safer)</option><option value="goals"${ui.ptype === "goals" ? " selected" : ""}>Goal-line picks</option>${DB.easy && DB.easy.co ? `<option value="half"${ui.ptype === "half" ? " selected" : ""}>First-half picks</option><option value="corners"${ui.ptype === "corners" ? " selected" : ""}>Corner picks</option><option value="cards"${ui.ptype === "cards" ? " selected" : ""}>Card picks</option>` : ""}<option value="roundup"${ui.ptype === "roundup" ? " selected" : ""}>Weekly round-up</option><option value="track"${ui.ptype === "track" ? " selected" : ""}>${PLAY ? "Pick tracker (every pick, right or wrong)" : "Pick tracker (every pick, real prices)"}</option>${PLAY ? "" : `<option value="bets"${ui.ptype === "bets" ? " selected" : ""}>My bets (profit tracker)</option>`}</select></div>` : "";
+  const typeSeg = DB.easy ? `<div class="ctl"><select id="ptype" aria-label="Pick type"><option value="win"${ui.ptype === "win" ? " selected" : ""}>Winner picks</option><option value="dch"${ui.ptype === "dch" ? " selected" : ""}>Win or draw picks (safer)</option><option value="goals"${ui.ptype === "goals" ? " selected" : ""}>Goal-line picks</option>${DB.easy && DB.easy.co ? `<option value="half"${ui.ptype === "half" ? " selected" : ""}>First-half picks</option><option value="corners"${ui.ptype === "corners" ? " selected" : ""}>Corner picks</option><option value="cards"${ui.ptype === "cards" ? " selected" : ""}>Card picks</option>` : ""}<option value="you"${ui.ptype === "you" ? " selected" : ""}>You vs Kickwise</option><option value="roundup"${ui.ptype === "roundup" ? " selected" : ""}>Weekly round-up</option><option value="track"${ui.ptype === "track" ? " selected" : ""}>${PLAY ? "Pick tracker (every pick, right or wrong)" : "Pick tracker (every pick, real prices)"}</option>${PLAY ? "" : `<option value="bets"${ui.ptype === "bets" ? " selected" : ""}>My bets (profit tracker)</option>`}</select></div>` : "";
   if (ui.ptype === "bets" && PLAY) ui.ptype = "win";
   if (ui.ptype === "bets") return typeSeg + vBets();
   if (ui.ptype === "track") return typeSeg + vTrack();
   if (ui.ptype === "roundup") return typeSeg + vRoundup();
+  if (ui.ptype === "you") return typeSeg + vYou();
   if (["half", "corners", "cards"].includes(ui.ptype)) { if (DB.easy && DB.easy.co) return typeSeg + vPicksMore(ui.ptype); ui.ptype = "win" }
   if (ui.ptype !== "win" && DB.easy) return typeSeg + vPicksEasy(ui.ptype);
   if (!["0.55", "0.6", "0.65", "0.7"].includes(ui.pt)) ui.pt = "0.55";
@@ -502,8 +504,8 @@ function render() {
   const chipsH = compOrder().map(([k, n]) => `<button type="button" data-l="${k}" aria-pressed="${k === league}"><i style="background:${CCOL[k]}"></i>${n}${isFC(k) ? `<span class="fcs" aria-label="favourite">★</span>` : ""}</button>`).join("");
   if (chipsH !== lastChips) { lastChips = chipsH; $("chips").innerHTML = chipsH; $("chips").querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "center" }) }
   if (!DB || !M) return;
-  const TL = { matches: "Matches", table: "Table", picks: "Picks", players: "Players", news: "News", model: "Model" }, scoped = ["matches", "table", "players", "news"].includes(tab()) && !(tab() === "matches" && ui.m === "today");
-  const viewH = playw(`<div class="phead"><span class="cm" style="background:${scoped ? CCOL[league] : "var(--acc)"}"></span><div><small>${scoped ? esc(TL[tab()]) : "Kickwise"}</small><h2>${scoped ? esc(NAME[league]) : tab() === "matches" ? "Today's games" : esc(TL[tab()])}</h2></div></div>` + (scoped ? `<button type="button" class="star cfav" data-cfav="${esc(league)}" aria-pressed="${isFC(league)}">${isFC(league) ? "★ Favourite competition" : "☆ Add " + esc(NAME[league]) + " to favourites"}</button>` : "") + VIEWS[tab()]() + (tab() === "picks" || tab() === "model" ? `<p class="note rg">18+. Kickwise shows predictions from a statistical model. They are estimates, not guarantees, and past results don't promise future ones. Kickwise doesn't take bets or link to bookmakers. If gambling stops being fun, free help is at <a href="https://www.begambleaware.org" target="_blank" rel="noopener">BeGambleAware</a>. <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a> · <a href="#" data-fbopen>Report a bug or suggest an idea</a> · <a href="#" data-hardreset>App not updating? Clear saved copy</a>${IN_APP ? "" : ` · <a href="download.html" target="_blank" rel="noopener">Get the Android app</a>`}</p>` : ""));
+  const TL = { matches: "Matches", table: "Table", picks: "Picks", players: "Players", news: "News", model: "Model" }, scoped = ["matches", "table", "players", "news"].includes(tab()) && !(tab() === "matches" && (ui.m === "today" || ui.m === "my"));
+  const viewH = playw(`<div class="phead"><span class="cm" style="background:${scoped ? CCOL[league] : "var(--acc)"}"></span><div><small>${scoped ? esc(TL[tab()]) : "Kickwise"}</small><h2>${scoped ? esc(NAME[league]) : tab() === "matches" ? (ui.m === "my" ? "My day" : "Today's games") : esc(TL[tab()])}</h2></div></div>` + (scoped ? `<button type="button" class="star cfav" data-cfav="${esc(league)}" aria-pressed="${isFC(league)}">${isFC(league) ? "★ Favourite competition" : "☆ Add " + esc(NAME[league]) + " to favourites"}</button>` : "") + VIEWS[tab()]() + (tab() === "picks" || tab() === "model" ? `<p class="note rg">18+. Kickwise shows predictions from a statistical model. They are estimates, not guarantees, and past results don't promise future ones. Kickwise doesn't take bets or link to bookmakers. If gambling stops being fun, free help is at <a href="https://www.begambleaware.org" target="_blank" rel="noopener">BeGambleAware</a>. <a href="#" data-how>How Kickwise works</a> · <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a> · <a href="#" data-fbopen>Report a bug or suggest an idea</a> · <a href="#" data-hardreset>App not updating? Clear saved copy</a>${IN_APP ? "" : ` · <a href="download.html" target="_blank" rel="noopener">Get the Android app</a>`}</p>` : ""));
   // only touch the page when something actually changed, so a live refresh doesn't reset hover, focus or images
   if (viewH !== lastView) {
     const where = tab() + "|" + league + "|" + ui.m, v = $("view");
@@ -558,6 +560,7 @@ function predTab(m) {
   if (!canPredict(m)) return `<p class="empty">No prediction for this match.</p>`;
   const p = pred(m), live = m.s === "in";
   let h = `<h3>${live ? "Live win probability" : "Win probability"}</h3>${probBar(p.p, 1)}<div class="prob"><div${xa("r", m.id, 0)}><b style="color:var(--home)">${pct(p.p[0])}</b><span>${esc(tname(m.h))}</span></div><div${xa("r", m.id, 1)}><b>${pct(p.p[1])}</b><span>Draw</span></div><div${xa("r", m.id, 2)}><b style="color:var(--away)">${pct(p.p[2])}</b><span>${esc(tname(m.a))}</span></div></div><p class="note xhint">Tap any number to see why.</p>`;
+  h += youBlock(m);
   h += whyBlock(m);
   h += watchBlock(m) + whatIfBlock(m);
   if (p.blended) h += `<table class="cmp" style="margin-top:10px"><tr><th></th><th>Home</th><th>Draw</th><th>Away</th></tr><tr><td>Goals model</td><td>${pct(p.model[0])}</td><td>${pct(p.model[1])}</td><td>${pct(p.model[2])}</td></tr><tr><td>Bookmaker, margin removed</td><td>${pct(p.market[0])}</td><td>${pct(p.market[1])}</td><td>${pct(p.market[2])}</td></tr><tr><td><b>Kickwise (blend)</b></td><td><b>${pct(p.p[0])}</b></td><td><b>${pct(p.p[1])}</b></td><td><b>${pct(p.p[2])}</b></td></tr></table>`;
@@ -726,13 +729,119 @@ function builderSheet() {
   }
   $("sheet").innerHTML = playw(h + `</div>`); if (!$("sheet").open) $("sheet").showModal();
 }
+/* ---------- yesterday's picks, How Kickwise works, You vs Kickwise, first-open setup, My day ---------- */
+const ymd = d => dkey(d);
+function pickResult(p) { if (p.res) return p.res === "won" ? 1 : p.res === "lost" ? 0 : null; const m = DB.matches.find(x => x.id === p.id); if (!m || !m.done || m.hs == null) return null; const y = m.hs > m.as ? 0 : m.hs === m.as ? 1 : 2; return y === p.k ? 1 : 0 }
+function yesterdayPicks() {
+  const y = new Date(Date.now() - 864e5), k = ymd(y), seen = new Set();
+  return (DB.plog || []).filter(p => ymd(new Date(p.t)) === k && !seen.has(p.id) && seen.add(p.id)).map(p => ({ p, r: pickResult(p), m: DB.matches.find(x => x.id === p.id) })).filter(x => x.r != null && x.m);
+}
+function yestBlock() {
+  const Y = yesterdayPicks(); if (!Y.length) return "";
+  const n = Y.filter(x => x.r).length, lab = x => x.p.k === 1 ? "Draw" : tname(x.p.k === 0 ? x.p.h : x.p.a) + " to win";
+  return `<div class="panel yest"><div class="ph2">Yesterday's picks <small>${n} of ${Y.length} right</small></div>${Y.slice(0, 8).map(x => `<button type="button" class="tp" data-m="${esc(x.m.id)}"><span class="yk ${x.r ? "ok" : "no"}" aria-label="${x.r ? "Right" : "Wrong"}">${x.r ? "✓" : "✗"}</span><span class="tpl"><b>${esc(lab(x))}</b><small>${esc(tname(x.m.h))} ${x.m.hs}–${x.m.as} ${esc(tname(x.m.a))} · ${esc(NAME[x.m.c] || "")}</small></span><span class="tpp">${pct(x.p.p)}</span></button>`).join("")}${Y.length > 8 ? `<p class="note">And ${Y.length - 8} more in the pick tracker.</p>` : ""}<p class="note">Every pick is saved before kickoff, so misses stay visible too.</p><button type="button" class="star" data-track>Full track record →</button></div>`;
+}
+function howSheet() {
+  const B = DB.bt || {}, acc = B.model ? pct(B.model.acc) : "about 53%", E = DB.easy || {}, T = (k, i) => { const t = E[k] && E[k].tiers && E[k].tiers[i || 0]; return t && t[1] ? pct(t[2] / t[1]) : "–" };
+  const P = B.picks, pk = P && P.n ? pct(P.hit / P.n) : "about 72%";
+  const h = `<div class="sh"><button class="x" type="button" data-close aria-label="Close">×</button><div class="meta">About</div><h2 style="margin:4px 0 0">How Kickwise works</h2></div><div class="sb how">
+<h3>Where the data comes from</h3><p>Scores, fixtures, tables, lineups, match stats and player stats come from ESPN's public sports data. Kickwise covers ${TF.COMPS.length} competitions and learns from ${(B.total || 69000).toLocaleString("en-GB")} played games, including second divisions and domestic cups, going back to 2019.</p>
+<h3>How a prediction is made</h3><p>Every team gets an attack and a defence rating, learned from goals (60%) and shots on target (40%), with recent games counting more. Matching one side's attack against the other's defence, plus home advantage and the league's scoring level, gives each team's expected goals. From those, Kickwise works out the chance of every scoreline, and from the scorelines the win, draw and loss chances, goal lines and both teams to score.</p><p>A second model, an Elo rating that learns from results only, is mixed in at 30%. Once lineups are out, missing regular starters lower a team's chances. ${PLAY ? "Where the market's view is available it is taken into account, because it reacts quickly to team news." : "Where bookmaker odds exist, their margin is removed and they are blended in, because prices react quickly to team news."}</p>
+<h3>First half, corners and cards</h3><p>First-half chances use the same expected goals scaled to 45 minutes. Corners and cards come from each team's own record, learned match by match. Corners are close to a coin flip; the app says so.</p>
+<h3>How it learns</h3><p>Every morning Kickwise downloads the new results and retrains. Every Sunday it tries small changes to its settings on the last year of games and keeps a change only if it predicts better.</p>
+<h3>How it's tested</h3><p>Every number in the Model tab comes from "walk-forward" testing: for each past game, the model only sees what was known before kickoff, exactly like a real prediction. Tested this way the favourite wins ${acc} of the time across all games. Confident picks are right ${pk}, first-half goal picks ${T("hto")}, card picks ${T("cd")} and corner picks ${T("co")}. The "chance it's right" on each pick is how often past picks at that level came true, not just what the model says.</p>
+<h3>What it can't do</h3><ul><li>No model calls every game. Even a 70% pick is wrong about three times in ten.</li><li>There is no free official injury list, so absences are spotted from lineups and injury substitutions instead.</li><li>ESPN doesn't name referees, so their card habits can't be used.</li><li>Tests show the model does not beat bookmakers' prices over time. Kickwise is for understanding games, not a way to make money.</li></ul>
+<h3>Your privacy</h3><p>No account, no ads, no tracking. Favourites, your own predictions and settings stay on your device. <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a></p>
+<p class="note rg">18+. Predictions are estimates, not guarantees. Free help: <a href="https://www.begambleaware.org" target="_blank" rel="noopener">BeGambleAware</a>.</p></div>`;
+  $("sheet").innerHTML = playw(h); if (!$("sheet").open) $("sheet").showModal(); $("sheet").scrollTop = 0;
+}
+// You vs Kickwise: your own calls, kept on this device only
+let you = {}; try { you = JSON.parse(store.get("tf-you") || "{}") } catch (e) { you = {} }
+function youSet(id, k) {
+  const m = DB.matches.find(x => x.id === id); if (!m || m.s !== "pre" || +new Date(m.t) <= Date.now()) return;
+  if (you[id] && you[id].k === k) delete you[id]; else { const pk = pickOf(m); you[id] = { k, mk: pk.k, mp: +pk.p.toFixed(3), t: m.t, c: m.c, h: m.h, a: m.a } }
+  store.set("tf-you", JSON.stringify(you));
+}
+function youBlock(m) {
+  if (m.s !== "pre" || +new Date(m.t) <= Date.now()) { const y = you[m.id]; if (!y) return ""; const r = youRes(m.id); return `<div class="you"><b>Your call:</b> ${esc(youLab(y, y.k))}${r ? ` · ${r.me ? "✓ right" : "✗ wrong"} · Kickwise ${r.kw ? "✓" : "✗"}` : " · waiting for the result"}</div>` }
+  const y = you[m.id], opt = [[0, tname(m.h)], [1, "Draw"], [2, tname(m.a)]];
+  return `<div class="you"><div class="youh"><b>Your call</b><small>Beat Kickwise over the season · <a href="#picks" data-you-page>You vs Kickwise →</a></small></div><div class="youb">${opt.map(([k, l]) => `<button type="button" class="star" data-you="${esc(m.id)}:${k}" aria-pressed="${!!(y && y.k === k)}">${esc(l)}</button>`).join("")}</div>${y ? `<p class="note">Kickwise says ${esc(youLab(y, y.mk))}. ${y.k === y.mk ? "You agree." : "You disagree: if you're right, you win this one."}</p>` : ""}</div>`;
+}
+const youLab = (y, k) => k === 1 ? "Draw" : tname(k === 0 ? y.h : y.a) + " to win";
+function youRes(id) { const y = you[id], m = DB.matches.find(x => x.id === id); if (!y || !m || !m.done || m.hs == null) return null; const r = m.hs > m.as ? 0 : m.hs === m.as ? 1 : 2; return { me: y.k === r, kw: y.mk === r, m } }
+function youStats() {
+  const S = { n: 0, me: 0, kw: 0, diffMe: 0, diffKw: 0, done: [], open: [] };
+  for (const id of Object.keys(you)) { const r = youRes(id); if (r) { S.n++; if (r.me) S.me++; if (r.kw) S.kw++; if (you[id].k !== you[id].mk) { if (r.me) S.diffMe++; if (r.kw) S.diffKw++; } S.done.push({ id, r }) } else if (+new Date(you[id].t) > Date.now() - 864e5 * 3) S.open.push(id) }
+  S.done.sort((a, b) => b.r.m.t.localeCompare(a.r.m.t)); S.open.sort((a, b) => you[a].t.localeCompare(you[b].t)); return S;
+}
+function vYou() {
+  const S = youStats();
+  let h = `<h2 class="sec" style="margin-top:0">You vs Kickwise</h2>`;
+  h += `<div class="kpi"><div><b>${S.me}</b><span>Your right calls</span></div><div><b>${S.kw}</b><span>Kickwise right on the same games</span></div><div><b>${S.n}</b><span>Games settled</span></div></div>`;
+  h += S.n ? `<p class="note">${S.me > S.kw ? "You're ahead of the model. Nice." : S.me === S.kw ? "Level with the model so far." : "Kickwise is ahead for now."} Where you disagreed with it, you were right ${S.diffMe} times and it was right ${S.diffKw} times.</p><button type="button" class="star sharebtn" data-share="you">Share your score</button>` : `<p class="note">Open any upcoming match, go to Prediction, and make your call: home win, draw or away win. Kickwise's own pick is saved next to yours, and both are scored when the game ends. Everything stays on this device.</p>`;
+  if (S.open.length) h += `<h2 class="sec">Waiting for results · ${S.open.length}</h2>` + S.open.slice(0, 30).map(id => { const y = you[id]; return `<button type="button" class="tp" data-m="${esc(id)}"><span class="cm" style="background:${CCOL[y.c] || "var(--mute)"}"></span><span class="tpl"><b>You: ${esc(youLab(y, y.k))}</b><small>Kickwise: ${esc(youLab(y, y.mk))} · ${esc(tname(y.h))} vs ${esc(tname(y.a))} · ${esc(dayLabel(new Date(y.t)))}</small></span></button>` }).join("");
+  if (S.done.length) h += `<h2 class="sec">Settled</h2>` + S.done.slice(0, 40).map(({ id, r }) => { const y = you[id]; return `<button type="button" class="tp" data-m="${esc(id)}"><span class="yk ${r.me ? "ok" : "no"}">${r.me ? "✓" : "✗"}</span><span class="tpl"><b>You: ${esc(youLab(y, y.k))}</b><small>Kickwise ${r.kw ? "✓" : "✗"} ${esc(youLab(y, y.mk))} · ${esc(tname(y.h))} ${r.m.hs}–${r.m.as} ${esc(tname(y.a))}</small></span></button>` }).join("");
+  return h;
+}
+// first open: pick your leagues and team
+function setupSheet(step) {
+  const su = setupSheet.s ??= { c: new Set(fcomps), t: new Set(favs) };
+  let h = `<div class="sh"><button class="x" type="button" data-close data-su-skip aria-label="Close">×</button><div class="meta">Welcome</div><h2 style="margin:4px 0 0">${step === 2 ? "Pick your teams" : "Welcome to Kickwise"}</h2></div><div class="sb">`;
+  if (step !== 2) {
+    h += `<p>Choose the competitions you follow. They'll show first everywhere, and your teams get their own matchday screen.</p><div class="suc">${TF.COMPS.map(([c, n]) => `<button type="button" class="chip" data-su-c="${esc(c)}" aria-pressed="${su.c.has(c)}"><span class="cm" style="background:${CCOL[c]}"></span>${esc(n)}</button>`).join("")}</div>`;
+    h += `<div class="sua"><button type="button" class="star" data-su-skip>Skip</button><button type="button" class="star pri" data-su-next>Next</button></div>`;
+  } else {
+    const cs = su.c.size ? [...su.c] : TF.DOM.slice(0, 5), seen = new Set(), ids = [];
+    for (const c of cs) for (const r of DB.tables[c] || []) if (!seen.has(r.id)) { seen.add(r.id); ids.push([r.id, c]) }
+    ids.sort((a, b) => tname(a[0]).localeCompare(tname(b[0])));
+    h += `<p>Tap your team (or a few). You can change this any time with the ☆ on a team page.</p><input id="suq" class="suq" type="search" placeholder="Find a team" aria-label="Find a team"><div class="suc sut">${ids.map(([id, c]) => `<button type="button" class="chip" data-su-t="${esc(id)}" data-n="${esc(tname(id).toLowerCase())}" aria-pressed="${su.t.has(String(id))}">${badge(id)}${esc(tname(id))}</button>`).join("")}</div>`;
+    h += `<div class="sua"><button type="button" class="star" data-su-back>Back</button><button type="button" class="star pri" data-su-done>Done</button></div>`;
+  }
+  $("sheet").innerHTML = h + `</div>`; if (!$("sheet").open) $("sheet").showModal(); $("sheet").scrollTop = 0;
+  const q = $("suq"); if (q) q.oninput = () => { const v = q.value.trim().toLowerCase(); document.querySelectorAll("[data-su-t]").forEach(b => b.hidden = !!v && !b.dataset.n.includes(v)) };
+}
+function setupDone(save) {
+  const su = setupSheet.s; store.set("tf-setup", "1");
+  if (save && su) { fcomps = [...su.c]; store.set("tf-fcomp", JSON.stringify(fcomps)); favs = [...su.t].map(String); store.set("tf-favs", JSON.stringify(favs)); if (fcomps.length) { league = fcomps[0]; store.set("tf-league", league) } if (favs.length || fcomps.length) { ui.m = "my"; store.set("tf-mview", "my") } }
+  if ($("sheet").open) $("sheet").close(); render();
+}
+function maybeSetup() { try { if (store.get("tf-setup") || favs.length || fcomps.length) return; if (navigator.webdriver && !/[?&]setup/.test(location.search)) return; setTimeout(() => { if (!$("sheet").open) setupSheet(1) }, 600) } catch (e) { } }
+// My day: your teams and leagues today, live scores, today's top picks, your calls
+function vMyDay() {
+  const now = new Date(), k = dkey(now), mine = m => isFav(m.h) || isFav(m.a) || isFC(m.c) || Object.entries(CUPOF).some(([l, cs]) => isFC(l) && cs.includes(m.c));
+  let h = yestBlock();
+  if (!favs.length && !fcomps.length) return h + `<div class="panel"><p>Pick your team and leagues and this screen fills with your games, live scores and the day's best picks.</p><button type="button" class="star pri" data-setup>Pick my team and leagues</button></div>` + vToday();
+  const T = DB.matches.filter(m => SHOWN.has(m.c) && dkey(new Date(m.t)) === k && mine(m)).sort((a, b) => (b.s === "in") - (a.s === "in") || a.t.localeCompare(b.t));
+  const nxt = favs.length ? DB.matches.filter(m => (isFav(m.h) || isFav(m.a)) && m.s === "pre" && dkey(new Date(m.t)) !== k && +new Date(m.t) > +now).slice(0, 3) : [];
+  h += `<div class="day yt" style="color:var(--ink)">Your games today <button type="button" class="star alb" data-alerts aria-pressed="${alertsOn}">${alertsOn ? "🔔 Alerts on" : "🔕 Turn on goal alerts"}</button></div>`;
+  h += T.length ? T.map(card).join("") : `<p class="empty">None of your teams or leagues play today.</p>`;
+  if (nxt.length) h += `<div class="day">Your teams next</div>` + nxt.map(card).join("");
+  const tp = DB.matches.filter(m => m.s === "pre" && MAIN.has(m.c) && canPredict(m) && dkey(new Date(m.t)) === k && +new Date(m.t) > +now).map(m => ({ m, pk: pickOf(m) })).filter(x => x.pk.p >= 0.6).sort((a, b) => b.pk.p - a.pk.p).slice(0, 5);
+  if (tp.length) h += `<div class="panel"><div class="ph2">Today's top picks</div>${tp.map(({ m, pk }) => { const c = chanceRight("win", pk.p); return `<button type="button" class="tp" data-m="${esc(m.id)}"><span class="cm" style="background:${CCOL[m.c]}"></span><span class="tpl"><b>${pickLabel(m, pk.k)}</b><small>${esc(tname(m.h))} vs ${esc(tname(m.a))} · ${tfmt.format(new Date(m.t))}</small></span><span class="tpp">${pct(c ? c.p : pk.p)}</span></button>` }).join("")}</div>`;
+  const S = youStats(); if (S.n || S.open.length) h += `<div class="panel"><div class="ph2">You vs Kickwise <small>${S.me}–${S.kw}</small></div><p class="note">${S.open.length} of your calls waiting for results. <a href="#picks" data-you-page>See your score →</a></p></div>`;
+  return h;
+}
+// sideloaded Android app: tell the user when a newer installer is out (Play builds update through the store)
+const APKV = (() => { try { const q = new URLSearchParams(location.search), v = q.get("av"); if (v) store.set("tf-av", v); else if (q.get("src") === "android" && !store.get("tf-av")) store.set("tf-av", "1.1.0"); return store.get("tf-av") || "" } catch (e) { return "" } })();
+const verNewer = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0) } return false };
+async function apkCheck() {
+  if (PLAY || !APKV) return;
+  try {
+    const v = await (await fetch("version.json", { cache: "no-store" })).json(); if (!v.android || !verNewer(v.android, APKV) || store.get("tf-apkdis") === v.android || document.querySelector(".apkbar")) return;
+    const d = document.createElement("div"); d.className = "apkbar"; d.setAttribute("role", "status");
+    d.innerHTML = `<p><b>New Kickwise app ${esc(v.android)}</b><br><small>${esc(v.note || "Fixes and improvements.")}</small></p><a class="star pri" href="download.html" style="text-decoration:none">Update</a><button type="button" class="star" aria-label="Later">Later</button>`;
+    d.querySelector("button").onclick = () => { store.set("tf-apkdis", v.android); d.remove() }; document.body.appendChild(d);
+  } catch (e) { }
+}
 /* ---------- share images ---------- */
 const cssv = k => getComputedStyle(document.documentElement).getPropertyValue(k).trim() || "#888";
 function rr(x, X, Y, W, H, R) { x.beginPath(); x.moveTo(X + R, Y); x.arcTo(X + W, Y, X + W, Y + H, R); x.arcTo(X + W, Y + H, X, Y + H, R); x.arcTo(X, Y + H, X, Y, R); x.arcTo(X, Y, X + W, Y, R); x.closePath() }
+let SHARE_H = 1350; // 1350 = post (4:5), 1920 = story (9:16); story keeps the same layout, centred
 function canvasBase(title) {
-  const c = document.createElement("canvas"); c.width = 1080; c.height = 1350; const x = c.getContext("2d"), acc = cssv("--acc");
-  const g = x.createLinearGradient(0, 0, 1080, 1350); g.addColorStop(0, cssv("--c1")); g.addColorStop(1, cssv("--bg0")); x.fillStyle = g; x.fillRect(0, 0, 1080, 1350);
-  const r = x.createRadialGradient(900, 0, 10, 900, 0, 700); r.addColorStop(0, acc + "33"); r.addColorStop(1, "transparent"); x.fillStyle = r; x.fillRect(0, 0, 1080, 1350);
+  const c = document.createElement("canvas"), HH = SHARE_H; c.width = 1080; c.height = HH; const x = c.getContext("2d"), acc = cssv("--acc");
+  const g = x.createLinearGradient(0, 0, 1080, HH); g.addColorStop(0, cssv("--c1")); g.addColorStop(1, cssv("--bg0")); x.fillStyle = g; x.fillRect(0, 0, 1080, HH);
+  const r = x.createRadialGradient(900, 0, 10, 900, 0, 700); r.addColorStop(0, acc + "33"); r.addColorStop(1, "transparent"); x.fillStyle = r; x.fillRect(0, 0, 1080, HH);
+  if (HH > 1350) { const r2 = x.createRadialGradient(150, HH, 10, 150, HH, 800); r2.addColorStop(0, acc + "22"); r2.addColorStop(1, "transparent"); x.fillStyle = r2; x.fillRect(0, 0, 1080, HH); x.fillStyle = "#ffffff99"; x.font = "600 30px Inter, sans-serif"; x.textAlign = "center"; x.fillText("psyh0-code.github.io", 540, HH - 120); x.textAlign = "left"; x.translate(0, (HH - 1350) / 2) }
   rr(x, 70, 70, 76, 76, 20); x.fillStyle = acc; x.fill(); x.strokeStyle = cssv("--accInk"); x.lineWidth = 8; x.lineCap = x.lineJoin = "round"; x.beginPath(); x.moveTo(88, 126); x.lineTo(106, 104); x.lineTo(118, 116); x.lineTo(132, 90); x.stroke();
   x.fillStyle = "#fff"; x.font = "700 58px 'Barlow Condensed', sans-serif"; x.fillText("Kick", 168, 128); const w = x.measureText("Kick").width; x.fillStyle = acc; x.fillText("wise", 168 + w, 128);
   x.fillStyle = "#ffffffaa"; x.font = "600 30px Inter, sans-serif"; x.textAlign = "right"; x.fillText(title, 1010, 122); x.textAlign = "left";
@@ -760,11 +869,23 @@ function imgPicks(list) {
     x.textAlign = "right"; x.fillStyle = acc; x.font = "700 64px 'Barlow Condensed', sans-serif"; x.fillText(pct(p.p), 980, y + 72); x.textAlign = "left" });
   return c;
 }
-function shareSheet(canvas, name) {
-  const url = canvas.toDataURL("image/png");
-  $("sheet").innerHTML = `<div class="sh"><button class="x" type="button" data-close aria-label="Close">×</button><div class="meta">Share image</div></div><div class="sb"><img src="${url}" alt="Shareable image" style="width:100%;border-radius:14px;display:block"><div style="display:flex;gap:8px;margin-top:12px"><button type="button" class="star" id="doshare" style="background:var(--acc);color:var(--accInk);border-color:var(--acc)">Share</button><a class="star" id="dodl" download="${esc(name)}.png" href="${url}" style="text-decoration:none;border-color:var(--line);color:var(--ink)">Download</a></div><p class="note">If sharing doesn't open on your device, use Download, or press and hold the image to save it.</p></div>`;
+function shareSheet(build, name, fmt) {
+  fmt = fmt || store.get("tf-shfmt") || "post"; SHARE_H = fmt === "story" ? 1920 : 1350; shareSheet.last = [build, name];
+  let canvas; try { canvas = build() } finally { SHARE_H = 1350 }
+  const url = canvas.toDataURL("image/png"), site = "https://psyh0-code.github.io", wa = "https://wa.me/?text=" + encodeURIComponent("Kickwise: free football predictions with tested hit rates " + site);
+  $("sheet").innerHTML = `<div class="sh"><button class="x" type="button" data-close aria-label="Close">×</button><div class="meta">Share image</div></div><div class="sb">${seg("shfmt", fmt, [["post", "Post 4:5"], ["story", "Story 9:16"]])}<img src="${url}" alt="Shareable image" style="width:100%;max-width:${fmt === "story" ? 340 : 520}px;margin:0 auto;border-radius:14px;display:block"><div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button type="button" class="star" id="doshare" style="background:var(--acc);color:var(--accInk);border-color:var(--acc)">Share</button><a class="star" id="dodl" download="${esc(name)}.png" href="${url}" style="text-decoration:none;border-color:var(--line);color:var(--ink)">Download</a><a class="star" href="${wa}" target="_blank" rel="noopener" style="text-decoration:none;border-color:var(--line);color:var(--ink)">Send link on WhatsApp</a></div><p class="note">Share opens your phone's share menu, so you can pick WhatsApp, Instagram Stories or any other app. Use Story 9:16 for Instagram and WhatsApp status. If sharing doesn't open, use Download, or press and hold the image to save it.</p></div>`;
   if (!$("sheet").open) $("sheet").showModal();
-  $("doshare").onclick = () => canvas.toBlob(async b => { try { const f = new File([b], name + ".png", { type: "image/png" }); if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: "Kickwise" }); else $("dodl").click() } catch (e) { } });
+  $("doshare").onclick = () => canvas.toBlob(async b => { try { const f = new File([b], name + ".png", { type: "image/png" }); if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: "Kickwise", text: site }); else $("dodl").click() } catch (e) { } });
+}
+function imgYou() {
+  const S = youStats(), { c, x, acc } = canvasBase("You vs Kickwise");
+  x.fillStyle = "#fff"; x.font = "700 92px 'Barlow Condensed', sans-serif"; x.fillText("Me vs Kickwise", 70, 300);
+  x.fillStyle = "#ffffff99"; x.font = "500 32px Inter, sans-serif"; x.fillText(`${S.n} games called this season`, 70, 356);
+  const box = (X, lab, v, col) => { rr(x, X, 420, 450, 380, 30); x.fillStyle = "#ffffff10"; x.fill(); x.textAlign = "center"; x.fillStyle = col; x.font = "700 200px 'Barlow Condensed', sans-serif"; x.fillText(String(v), X + 225, 660); x.fillStyle = "#ffffffcc"; x.font = "600 36px Inter, sans-serif"; x.fillText(lab, X + 225, 740); x.textAlign = "left" };
+  box(70, "Me", S.me, S.me >= S.kw ? acc : "#fff"); box(560, "Kickwise", S.kw, S.kw > S.me ? acc : "#fff");
+  x.fillStyle = "#fff"; x.font = "700 52px Inter, sans-serif"; x.textAlign = "center"; x.fillText(S.n ? (S.me > S.kw ? "I'm beating the model" : S.me === S.kw ? "Neck and neck" : "The model leads, for now") : "Game on", 540, 900);
+  x.fillStyle = "#ffffff99"; x.font = "500 30px Inter, sans-serif"; x.fillText(`When we disagreed: me ${S.diffMe}, Kickwise ${S.diffKw}`, 540, 960); x.fillText("Think you can beat it? Free on psyh0-code.github.io", 540, 1110); x.textAlign = "left";
+  return c;
 }
 function topPickList() {
   const now = Date.now();
@@ -1367,7 +1488,7 @@ document.addEventListener("click", e => {
   if (b.dataset.del) { const [mid, k] = b.dataset.del.split("|"); slip = slip.filter(l => !(l.mid === mid && l.k === k)); saveSlip(); slipBar(); builderSheet(); return }
   if (b.dataset.cmp) { const id = b.dataset.cmp; cmp = cmp.includes(id) ? cmp.filter(x => x !== id) : cmp.concat(id).slice(-2); store.set("tf-cmp", JSON.stringify(cmp)); render(); if (cmp.length === 2) window.scrollTo({ top: 0, behavior: "smooth" }); return }
   if (b.dataset.cmpclr) { cmp = []; store.set("tf-cmp", "[]"); render(); return }
-  if (b.dataset.share) { if (b.dataset.share === "picks") shareSheet(imgPicks(topPickList()), "kickwise-top-picks"); else { const m = DB.matches.find(x => x.id === b.dataset.share); if (m) shareSheet(imgMatch(m), "kickwise-" + tname(m.h) + "-" + tname(m.a)) } return }
+  if (b.dataset.share) { if (b.dataset.share === "picks") shareSheet(() => imgPicks(topPickList()), "kickwise-top-picks"); else if (b.dataset.share === "you") shareSheet(() => imgYou(), "kickwise-you-vs-kickwise"); else { const m = DB.matches.find(x => x.id === b.dataset.share); if (m) shareSheet(() => imgMatch(m), "kickwise-" + tname(m.h) + "-" + tname(m.a)) } return }
   if (b.id === "openslip") { builderSheet(); return }
   if (b.id === "trackbet") {
     const o = parseFloat(String($("bodds").value).replace(",", ".")), st = parseFloat(String($("bstake").value).replace(",", ".")), c = slipCalc();
@@ -1391,7 +1512,8 @@ document.addEventListener("click", e => {
   if (b.id === "fb" || b.hasAttribute("data-fbopen")) { e.preventDefault(); feedbackSheet(); return }
   if (b.dataset.fbk) { const m = $("fbmsg").value, c = $("fbcontact")?.value; fbKind = b.dataset.fbk; feedbackSheet(); $("fbmsg").value = m; if (c && $("fbcontact")) $("fbcontact").value = c; return }
   if (b.dataset.l) { league = b.dataset.l; store.set("tf-league", league); ui.team = ""; render(); go() }
-  else if (b.dataset.seg) { ui[b.dataset.seg] = b.dataset.v; if (b.dataset.seg === "m") { store.set("tf-mview", b.dataset.v); if (b.dataset.v === "today") { render(); go(); return } } render() }
+  else if (b.dataset.seg === "shfmt") { store.set("tf-shfmt", b.dataset.v); if (shareSheet.last) shareSheet(shareSheet.last[0], shareSheet.last[1], b.dataset.v) }
+  else if (b.dataset.seg) { ui[b.dataset.seg] = b.dataset.v; if (b.dataset.seg === "m") { store.set("tf-mview", b.dataset.v); if (b.dataset.v === "today" || b.dataset.v === "my") { render(); go(); return } } render() }
   else if (b.dataset.mt) { ui.mt = b.dataset.mt; const m = openM(); if (m) sheet(m.id) }
   else if (b.dataset.m) { const mm = DB.matches.find(x => x.id === b.dataset.m); ui.mt = mm && mm.s === "pre" ? "prev" : "pred"; sheet(b.dataset.m) }
   else if (b.dataset.team) teamSheet(b.dataset.team);
@@ -1410,6 +1532,22 @@ document.addEventListener("change", e => {
 // recovery: drop the offline copy (service worker caches) and load everything fresh; localStorage is kept
 async function hardReset() { try { for (const k of await caches.keys()) await caches.delete(k); const rs = await navigator.serviceWorker?.getRegistrations?.(); for (const r of rs || []) await r.unregister() } catch (e) { } location.reload() }
 document.addEventListener("click", e => { if (e.target.closest("[data-hardreset]")) { e.preventDefault(); hardReset() } });
+// new features: your calls, How Kickwise works, first-open setup
+function goPicks(type) { const f = () => { ui.ptype = type; if (location.hash !== "#picks") location.hash = "picks"; render() }; if ($("sheet").open) { afterBack = f; $("sheet").close(); if (!backSkip) { afterBack = null; f() } } else f() }
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-you],[data-you-page],[data-how],[data-setup],[data-su-c],[data-su-t],[data-su-next],[data-su-back],[data-su-done],[data-su-skip]"); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  if (b.dataset.you) { const i = b.dataset.you.lastIndexOf(":"), id = b.dataset.you.slice(0, i); youSet(id, +b.dataset.you.slice(i + 1)); const m = DB.matches.find(x => x.id === id), w = b.closest(".you"); if (m && w) w.outerHTML = youBlock(m); return }
+  if (b.hasAttribute("data-you-page")) { goPicks("you"); return }
+  if (b.hasAttribute("data-how")) { howSheet(); return }
+  if (b.hasAttribute("data-setup")) { setupSheet.s = null; setupSheet(1); return }
+  if (b.dataset.suC) { const S = setupSheet.s, c = b.dataset.suC; S.c.has(c) ? S.c.delete(c) : S.c.add(c); b.setAttribute("aria-pressed", S.c.has(c)); return }
+  if (b.dataset.suT) { const S = setupSheet.s, t = b.dataset.suT; S.t.has(t) ? S.t.delete(t) : S.t.add(t); b.setAttribute("aria-pressed", S.t.has(t)); return }
+  if (b.hasAttribute("data-su-next")) { setupSheet(2); return }
+  if (b.hasAttribute("data-su-back")) { setupSheet(1); return }
+  if (b.hasAttribute("data-su-done")) { setupDone(true); return }
+  if (b.hasAttribute("data-su-skip")) { setupDone(false); return }
+}, true);
 $("sheet").addEventListener("click", e => { if (e.target === $("sheet")) $("sheet").close() });
 // the phone's Back button closes the open sheet or pop-up instead of leaving the app
 let backSkip = 0, afterBack = null;
@@ -1437,7 +1575,7 @@ addEventListener("hashchange", () => { render(); scrollTo(0, 0); if (tab() === "
 async function players() { if (live && !rosterDone[league]) { await liveRosters(league); if (tab() === "players") render() } }
 async function go(force) {
   const l = league;
-  if (live !== false && tab() === "matches" && ui.m === "today") { $("status").textContent = "Updating…"; const got = await Promise.all(TF.COMPS.map(([c]) => liveLeague(c, force))); if (got.some(Boolean)) relearn(); render(); return }
+  if (live !== false && tab() === "matches" && (ui.m === "today" || ui.m === "my")) { $("status").textContent = "Updating…"; const got = await Promise.all(TF.COMPS.map(([c]) => liveLeague(c, force))); if (got.some(Boolean)) relearn(); render(); return }
   if (live !== false) { $("status").textContent = "Updating…"; const got = await liveLeague(l, force); if (got) relearn(); }
   if (l === league) { render(); if (tab() === "players") players(); preKick(l) }
 }
@@ -1451,7 +1589,7 @@ async function preKick(l) {
 }
 setInterval(() => {
   if (!live || !DB) return;
-  const L = ui.m === "today" && tab() === "matches" ? DB.matches.filter(m => SHOWN.has(m.c) && dkey(new Date(m.t)) === dkey(new Date())) : matchesFor(league), now = Date.now();
+  const L = (ui.m === "today" || ui.m === "my") && tab() === "matches" ? DB.matches.filter(m => SHOWN.has(m.c) && dkey(new Date(m.t)) === dkey(new Date())) : matchesFor(league), now = Date.now();
   if (L.some(m => m.s === "in")) go(true);
   else if (L.some(m => m.s === "pre" && +new Date(m.t) - now < 2 * 36e5 && +new Date(m.t) > now)) { if (Date.now() - (liveDone[league] || 0) > 5 * 6e4) go(true); }
 }, 60000);
@@ -1463,7 +1601,7 @@ try { if ("serviceWorker" in navigator && location.protocol === "https:" && !/cl
   const fail = msg => { $("view").innerHTML = `<div class="empty"><p>${msg}</p><p><button type="button" class="star sharebtn" data-hardreset>Clear saved copy and reload</button></p><p class="note">This keeps your favourites and bets. It only clears the app's stored copy of its files and match data.</p></div>` };
   try { DB = await loadSnapshot() } catch (e) { fail("Couldn't load the app's data. Check your connection, then try again."); return }
   try { if (DB.mp && !DB.matches) { DB.matches = TF.unpackMatches(DB.mp); delete DB.mp } for (const [l] of TF.COMPS) DB.tables[l] ??= [];
-    if (DB.bt && DB.bt.params) Object.assign(TF.DEF, DB.bt.params); unpackX(); TF.prep(DB.matches); TF.motivation(DB.matches); ELO = TF.elo(DB.matches).p; try { SIDE = TF.side(DB.matches) } catch (e) { SIDE = null } refit(true); doneSig = doneSignature(); render(); go();
+    if (DB.bt && DB.bt.params) Object.assign(TF.DEF, DB.bt.params); unpackX(); TF.prep(DB.matches); TF.motivation(DB.matches); ELO = TF.elo(DB.matches).p; try { SIDE = TF.side(DB.matches) } catch (e) { SIDE = null } refit(true); doneSig = doneSignature(); render(); go(); maybeSetup(); apkCheck();
   } catch (e) { console.error(e); fail("Something went wrong while starting Kickwise, probably an out-of-date saved copy.") }
 })();
 }

@@ -388,6 +388,28 @@ dialog::backdrop{background:#02060cd9}
 
 /* small laptops: keep the match list full width; the side column moves above it */
 @media(min-width:1024px) and (max-width:1239px){.lay{display:flex}.rail{order:-1;position:static}.rail .xtra{display:none}}
+
+/* yesterday's picks, your calls, setup, how it works */
+.tp:has(.yk){grid-template-columns:26px minmax(0,1fr) auto}
+.yk{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:13px}
+.yk.ok{background:color-mix(in srgb,var(--home) 22%,transparent);color:var(--home)}.yk.no{background:#ff5d5d22;color:#ff7b7b}
+.yest{margin-top:6px}
+.you{border:1px solid var(--bd);border-radius:16px;padding:12px;margin:12px 0}
+.youh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}.youh small{color:var(--mute)}.youh a{color:var(--acc)}
+.youb{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.youb .star{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:6px 8px}
+.youb .star[aria-pressed=true],.chip[aria-pressed=true],.star.pri{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
+.suc{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.chip{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--bd);background:transparent;border-radius:22px;padding:8px 14px;min-height:40px;color:var(--ink);font-weight:600;font-size:14px}
+.chip .cm{width:10px;height:10px;border-radius:50%}.chip img,.chip .bdg{width:20px;height:20px}
+.chip[hidden]{display:none}
+.sut{max-height:46vh;overflow:auto}
+.suq{width:100%;box-sizing:border-box;padding:10px 14px;border-radius:12px;border:1px solid var(--bd);background:transparent;color:var(--ink);font-size:16px}
+.sua{display:flex;justify-content:space-between;gap:8px;position:sticky;bottom:0;padding:10px 0;background:var(--c2)}
+.apkbar{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:60;display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:16px;background:linear-gradient(180deg,var(--c1),var(--c2));border:1px solid var(--acc);box-shadow:0 12px 30px -8px #000c}
+.apkbar p{margin:0;flex:1;font-size:14px}.apkbar .star{margin:0}
+@media(min-width:1024px){.apkbar{left:auto;right:24px;bottom:24px;max-width:420px}}
+.how h3{margin:18px 0 6px}.how p,.how li{line-height:1.55}
+.howb{margin:0 0 12px}
 </style>
 </head>
 <body>
