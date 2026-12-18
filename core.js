@@ -28,6 +28,7 @@ C.normScoreboard = function (j, comp, teams) {
       h: H.team && H.team.id, a: A.team && A.team.id,
       hs: state === "pre" ? null : num(H.score), as: state === "pre" ? null : num(A.score),
       sh: state === "post" ? [sx(H, "totalShots"), sx(A, "totalShots"), sx(H, "shotsOnTarget"), sx(A, "shotsOnTarget")] : null,
+      xs: state === "post" ? C.extraStats(c, H, A) : undefined,
       o, r: (c.notes && c.notes[0] && c.notes[0].headline) || "", v: (c.venue && c.venue.fullName) || "" });
   }
   return out;
@@ -88,14 +89,67 @@ C.normSummary = function (j) {
 //       shots [h, a, h on target, a on target] or 0, flags (1 cup, 2 "done" differs from state), {any other fields}]
 C.packMatches = function (ms) {
   const cs = [...new Set(ms.map(m => m.c))], D0 = Date.UTC(2019, 0, 1);
-  return { c: cs, r: ms.map(m => { const { id, c, t, s, done, h, a, hs, as, sh, cup, rh, ra, mo, ...x } = m;
+  return { c: cs, r: ms.map(m => { const { id, c, t, s, done, h, a, hs, as, sh, cup, rh, ra, mo, xs, ...x } = m;
     const r = [+id, cs.indexOf(c), Math.round((Date.parse(t) - D0) / 6e4), s === "post" ? 2 : s === "in" ? 1 : 0, h ? +h : 0, a ? +a : 0, hs ?? null, as ?? null, sh || 0, (cup ? 1 : 0) | (!!done !== (s === "post") ? 2 : 0)];
-    if (Object.keys(x).length) r.push(x); return r; }) };
+    if (Object.keys(x).length || xs) r.push(Object.keys(x).length ? x : 0); if (xs) r.push(xs); return r; }) };
 };
 C.unpackMatches = function (P) {
   const D0 = Date.UTC(2019, 0, 1);
   return P.r.map(r => { const s = r[3] === 2 ? "post" : r[3] === 1 ? "in" : "pre", m = { id: String(r[0]), c: P.c[r[1]], t: new Date(D0 + r[2] * 6e4).toISOString().slice(0, 16) + "Z", s, done: (s === "post") !== !!(r[9] & 2), h: r[4] ? String(r[4]) : null, a: r[5] ? String(r[5]) : null, hs: r[6], as: r[7] };
-    if (r[8]) m.sh = r[8]; if (r[9] & 1) m.cup = 1; if (r[10]) Object.assign(m, r[10]); return m; });
+    if (r[8]) m.sh = r[8]; if (r[9] & 1) m.cup = 1; if (r[10]) Object.assign(m, r[10]); if (r[11]) m.xs = r[11]; return m; });
+};
+/* ---------- extra markets: first half, corners, cards ---------- */
+// xs = [first-half goals home, away, corners home, away, cards home, away]; null where ESPN's data is missing or doesn't add up
+C.extraStats = function (c, H, A) {
+  const d = c.details || [], g = [0, 0], ht = [0, 0], cd = [0, 0];
+  for (const x of d) { const side = x.team && x.team.id === (H.team && H.team.id || H.id) ? 0 : 1, mn = parseInt((x.clock && x.clock.displayValue) || "0", 10) || 0;
+    if (x.scoringPlay) { g[side]++; if (mn <= 45) ht[side]++; } else if (x.yellowCard || x.redCard) cd[side]++; }
+  const sc = [num(H.score), num(A.score)], okG = d.length && g[0] === sc[0] && g[1] === sc[1];
+  const st = (t, n) => { const v = ((t.statistics || []).find(x => x.name === n) || {}).displayValue; return v == null || v === "" ? null : +v; };
+  const co = [st(H, "wonCorners"), st(A, "wonCorners")], coOk = co[0] != null && co[1] != null && co[0] + co[1] > 0;
+  const cdOk = d.length > 0;
+  if (!okG && !coOk && !cdOk) return undefined;
+  return [okG ? ht[0] : null, okG ? ht[1] : null, coOk ? co[0] : null, coOk ? co[1] : null, cdOk ? cd[0] : null, cdOk ? cd[1] : null];
+};
+// Team corner and card ratings, learned match by match (walk-forward). Tested on 2024-25 onwards after tuning on earlier seasons.
+C.SIDE = { k: 0.01, kl: 0.01, rCo: 20, rCd: 12, gam: 0.5, fHt: 0.45, min: 5 };
+C.side = function (matches, cb) {
+  const P = C.SIDE, S = { co: { T: {}, L: {}, i: 2, h0: 5.2, a0: 4.2 }, cd: { T: {}, L: {}, i: 4, h0: 2.1, a0: 2.2 } };
+  for (const m of matches) {
+    if (!m.h || !m.a || m.x) continue;
+    if (cb && m.s === "post") cb(m, C.sidePred(S, m));
+    const v = m.xs; if (!v || m.s !== "post") continue;
+    for (const key of ["co", "cd"]) {
+      const R = S[key], a = v[R.i], b = v[R.i + 1]; if (a == null || b == null) continue;
+      if (key === "cd" && m.cup && a + b === 0) continue;
+      const lg = R.L[m.c] ??= { h: R.h0, a: R.a0 }, H = R.T[m.h] ??= { f: 1, a: 1, n: 0 }, A = R.T[m.a] ??= { f: 1, a: 1, n: 0 };
+      if (!m.cup) { lg.h += P.kl * (a - lg.h); lg.a += P.kl * (b - lg.a); }
+      const eh = lg.h * A.a, ea = lg.a * H.a;
+      H.f += P.k * (a / eh - H.f); A.a += P.k * (a / (lg.h * H.f) - A.a);
+      A.f += P.k * (b / ea - A.f); H.a += P.k * (b / (lg.a * A.f) - H.a);
+      H.n++; A.n++;
+    }
+  }
+  return S;
+};
+C.sidePred = function (S, m) {
+  const o = {};
+  for (const key of ["co", "cd"]) {
+    const R = S[key], lg = R.L[m.c] || { h: R.h0, a: R.a0 }, H = R.T[m.h], A = R.T[m.a];
+    if (!H || !A || H.n < C.SIDE.min || A.n < C.SIDE.min) continue;
+    o[key] = [lg.h * H.f * A.a, lg.a * A.f * H.a, Math.min(H.n, A.n)];
+  }
+  return o;
+};
+// chance of more than `line` (negative binomial, dispersion r)
+C.nbOver = function (mu, r, line) { const p = r / (r + mu); let lp = r * Math.log(p), s = Math.exp(lp); for (let k = 1; k <= Math.floor(line); k++) { lp += Math.log((k - 1 + r) / k) + Math.log(1 - p); s += Math.exp(lp); } return 1 - s; };
+// card count leans up in close games (|home win - away win| small)
+C.cardMean = (mh, ma, dc) => { const f = dc ? Math.exp(C.SIDE.gam * (0.3 - Math.abs(dc[0] - dc[2]))) : 1; return [mh * f, ma * f]; };
+C.half = function (lh, la) {
+  const f = C.SIDE.fHt, a = lh * f, b = la * f, F = [1, 1, 2, 6, 24, 120, 720, 5040], po = (k, l) => Math.exp(-l) * Math.pow(l, k) / F[k];
+  const p = [0, 0, 0]; let o05 = 0, o15 = 0, t = 0;
+  for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { const q = po(i, a) * po(j, b); t += q; p[i > j ? 0 : i === j ? 1 : 2] += q; if (i + j > 0) o05 += q; if (i + j > 1) o15 += q; }
+  return { p: p.map(x => x / t), o05: o05 / t, o15: o15 / t, lh: a, la: b };
 };
 /* ---------- model ---------- */
 // days since each team's previous match (in these competitions), stored on the match as rh/ra

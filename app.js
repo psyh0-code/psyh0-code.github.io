@@ -14,7 +14,7 @@ let PLAY = false, IN_APP = false; try { if (new URLSearchParams(location.search)
 // these replacements keep the remaining explanations neutral (the market is described, never promoted or linked).
 const PLAYW = [["or link to bookmakers", "or link to betting sites"], ["the bookmakers price it", "the market prices it"], ["With their margin removed, bookmakers price it", "With its margin removed, the market prices it"], ["They agree with the model", "It agrees with the model"], ["Because they react to team news, their view", "Because it reacts to team news, its view"], ["Bookmaker prices", "Market prices"], ["Bookmaker,", "Market,"], ["against real bookmaker odds", "against real market prices"], ["real bookmaker odds", "real market prices"], ["bookmakers' best price", "best market price"], ["bookmakers' prices", "market prices"], ["bookmaker's price", "market price"], ["bookmaker odds", "market prices"], ["the bookmakers", "the market"], ["The bookmakers", "The market"], ["Bookmakers", "Market"], ["bookmakers", "the market"], ["bookmaker", "market"], ["Bet builder", "Combo builder"], ["My bets (profit tracker)", "My tracked picks"]];
 const playw = h => PLAY ? PLAYW.reduce((t, [a, b]) => t.split(a).join(b), h) : h;
-let ELO = {}, DB = null, M = null, live = null, league = store.get("tf-league") || "eng.1";
+let ELO = {}, SIDE = null, DB = null, M = null, live = null, league = store.get("tf-league") || "eng.1";
 if (!NAME[league]) league = "eng.1";
 const ui = { ptype: "win", pt: "0.55", m: store.get("tf-mview") || "upcoming", t: "standings", p: "r", pos: "", team: "", mt: "pred" };
 let favs = []; try { favs = JSON.parse(store.get("tf-favs") || "[]") } catch (e) { favs = [] }
@@ -93,7 +93,7 @@ function doneSignature() { let n = 0, g = 0; for (const m of DB.matches) if (m.d
 function relearn() {
   predCache.clear();
   const sig = doneSignature(); if (sig === doneSig) return;
-  doneSig = sig; TF.prep(DB.matches); TF.motivation(DB.matches); ELO = TF.elo(DB.matches).p; refitAsync();
+  doneSig = sig; TF.prep(DB.matches); TF.motivation(DB.matches); ELO = TF.elo(DB.matches).p; try { SIDE = TF.side(DB.matches) } catch (e) { SIDE = null } refitAsync();
 }
 function refitAsync() {
   if (fitBusy) { fitAgain = true; return }
@@ -109,6 +109,71 @@ function refitAsync() {
   } catch (e) { fitW = null; fitBusy = false; refit(); predCache.clear() }
 }
 const predCache = new Map();
+// first half, corners and cards for an upcoming match (separate tested models, see core.js C.side / C.half)
+const moreCache = new Map();
+function more(m) {
+  if (!SIDE || m.s !== "pre" || !canPredict(m)) return null;
+  const p = pred(m), ck = m.id + p.lh + p.la; if (moreCache.has(ck)) return moreCache.get(ck);
+  const sp = TF.sidePred(SIDE, m), o = { ht: TF.half(p.lh, p.la) };
+  if (sp.co) { const mu = sp.co[0] + sp.co[1]; o.co = { mh: sp.co[0], ma: sp.co[1], mu, L: [8.5, 9.5, 10.5].map(l => [l, TF.nbOver(mu, TF.SIDE.rCo, l)]) } }
+  if (sp.cd) { const [a, b] = TF.cardMean(sp.cd[0], sp.cd[1], p.dc), mu = a + b; o.cd = { mh: a, ma: b, mu, raw: sp.cd[0] + sp.cd[1], L: [3.5, 4.5, 5.5].map(l => [l, TF.nbOver(mu, TF.SIDE.rCd, l)]) } }
+  moreCache.set(ck, o); return o;
+}
+// the most likely side of a line market, as [label, chance, line, over?]
+function bestLine(L, unit) { let b = null; for (const [l, po] of L) for (const [ov, q] of [[1, po], [0, 1 - po]]) if (!b || q > b[1]) b = [`${ov ? "Over" : "Under"} ${l} ${unit}`, q, l, ov]; return b }
+function moreBlock(m) {
+  const x = more(m); if (!x) return "";
+  const H = esc(tname(m.h)), A = esc(tname(m.a)), q = x.ht;
+  let h = `<h3>First half</h3><div class="kv"><div${xa("x", m.id, "h0")}><b>${pct(q.p[0])}</b><span>${H} lead at half-time</span></div><div${xa("x", m.id, "h1")}><b>${pct(q.p[1])}</b><span>Level at half-time</span></div><div${xa("x", m.id, "h2")}><b>${pct(q.p[2])}</b><span>${A} lead at half-time</span></div><div${xa("x", m.id, "ho")}><b>${pct(q.o05)}</b><span>Goal before half-time</span></div><div${xa("x", m.id, "hu")}><b>${pct(1 - q.o15)}</b><span>Under 1.5 first-half goals</span></div></div>`;
+  if (x.co) h += `<h3>Corners</h3><div class="kv"><div${xa("x", m.id, "ce")}><b>${x.co.mu.toFixed(1)}</b><span>Expected corners (${H} ${x.co.mh.toFixed(1)}, ${A} ${x.co.ma.toFixed(1)})</span></div>${x.co.L.map(([l, po]) => `<div${xa("x", m.id, "c" + l)}><b>${pct(po)}</b><span>Over ${l} corners</span></div>`).join("")}</div>`;
+  if (x.cd) h += `<h3>Cards</h3><div class="kv"><div${xa("x", m.id, "de")}><b>${x.cd.mu.toFixed(1)}</b><span>Expected cards (${H} ${x.cd.mh.toFixed(1)}, ${A} ${x.cd.ma.toFixed(1)})</span></div>${x.cd.L.map(([l, po]) => `<div${xa("x", m.id, "d" + l)}><b>${pct(po)}</b><span>Over ${l} cards</span></div>`).join("")}</div>`;
+  if (x.co || x.cd) h += `<p class="note">Corners and cards are much harder to call than goals: in testing, the model's corner calls were right about ${E2("co")} of the time and card calls about ${E2("cd")}. Yellow and red cards both count, one each.</p>`;
+  return h;
+}
+const E2 = key => { const T = DB.easy && DB.easy[key] && DB.easy[key].tiers; if (!T) return "–"; const t = T[0]; return t[1] ? pct(t[2] / t[1]) : "–" };
+function xMore(m, key) {
+  const x = more(m); if (!x) return "";
+  const p = pred(m), H = esc(tname(m.h)), A = esc(tname(m.a)), q = x.ht;
+  if (key[0] === "h") {
+    const lab = { h0: [`${H} leading at half-time`, q.p[0], "ht"], h1: ["level at half-time", q.p[1], "ht"], h2: [`${A} leading at half-time`, q.p[2], "ht"], ho: ["a goal before half-time", q.o05, "hto"], hu: ["under 1.5 first-half goals", 1 - q.o15, "htu"] }[key]; if (!lab) return "";
+    let h = `<h3>Why ${pct(lab[1])} for ${lab[0]}</h3><p>Over the whole match Kickwise expects ${H} to score ${p.lh.toFixed(2)} and ${A} ${p.la.toFixed(2)}. In past games in these competitions, about ${Math.round(TF.SIDE.fHt * 100)}% of goals came before half-time, so the first-half expectation is ${q.lh.toFixed(2)} for ${H} and ${q.la.toFixed(2)} for ${A}.</p><p>From those, the model works out the chance of every half-time score and adds up the ones where this happens. First halves are tighter than full games, so a level score at the break is common even when one side is much stronger.</p>`;
+    const c = chanceRight(lab[2], lab[2] === "ht" ? Math.max(...q.p) : lab[1]);
+    if (c && (lab[2] !== "ht" || lab[1] === Math.max(...q.p))) h += `<p class="xcal">Calls like this were right ${pct(c.p)} of the time (${c.n.toLocaleString("en-GB")} tested).</p>`;
+    return h;
+  }
+  const isC = key[0] === "c", y = isC ? x.co : x.cd; if (!y) return "";
+  const R = isC ? SIDE.co : SIDE.cd, lg = R.L[m.c] || { h: R.h0, a: R.a0 }, th = R.T[m.h], ta = R.T[m.a], unit = isC ? "corners" : "cards";
+  const rel = v => { const d = Math.round((v - 1) * 100); return d === 0 ? "about the league average" : `${Math.abs(d)}% ${d > 0 ? "above" : "below"} the league average` };
+  let h = key.length === 2 ? `<h3>Why ${y.mu.toFixed(1)} expected ${unit}</h3>` : (() => { const l = +key.slice(1), po = y.L.find(z => z[0] === l)[1]; return `<h3>Why ${pct(po)} for over ${l} ${unit}</h3>` })();
+  h += isC
+    ? `<p>In this league a home side wins about ${lg.h.toFixed(1)} corners a game and the away side ${lg.a.toFixed(1)}. ${H} win ${rel(th.f)} and concede ${rel(th.a)}; ${A} win ${rel(ta.f)} and concede ${rel(ta.a)}. Matching one side's corners against what the other gives up gives ${y.mh.toFixed(1)} for ${H} and ${y.ma.toFixed(1)} for ${A}.</p>`
+    : `<p>In this league the home side gets about ${lg.h.toFixed(1)} cards a game and the away side ${lg.a.toFixed(1)}. ${H} pick up cards ${rel(th.f)} and draw them from opponents ${rel(th.a)}; ${A} ${rel(ta.f)} and ${rel(ta.a)}. ${Math.abs(p.dc[0] - p.dc[2]) < 0.3 ? "This looks like a close game, and close games bring more cards, so the count is nudged up" : "One side is clearly stronger, and one-sided games bring fewer cards, so the count is nudged down"}: ${y.raw.toFixed(1)} becomes ${y.mu.toFixed(1)}.</p>`;
+  h += `<p>Ratings learn from every match since 2019, recent ones counting more. The chance of each total comes from a spread that allows for how much ${unit} vary from game to game.</p><table class="xt">${y.L.map(([l, po]) => xRow(`Over ${l} ${unit}`, pct(po), `under: ${pct(1 - po)}`)).join("")}</table>`;
+  const b = bestLine(y.L, unit), c = chanceRight(isC ? "co" : "cd", b[1]);
+  if (c) h += `<p class="xcal">The likeliest call here is ${b[0].toLowerCase()} (${pct(b[1])}). Calls at that level were right ${pct(c.p)} of the time (${c.n.toLocaleString("en-GB")} tested).</p>`;
+  return h + `<p class="note">ESPN doesn't name referees, so the referee's own card rate can't be used.</p>`;
+}
+function vPicksMore(type) {
+  const ths = type === "half" ? [0.7, 0.75, 0.8] : type === "cards" ? [0.65, 0.7, 0.75] : [0.6, 0.65, 0.7];
+  if (!ths.map(String).includes(ui.pt)) ui.pt = String(ths[0]);
+  const th = +ui.pt, now = Date.now(), wk = now + 8 * 864e5, list = [];
+  for (const m of DB.matches) {
+    if (m.s !== "pre" || !MAIN.has(m.c) || +new Date(m.t) < now - 3 * 36e5 || +new Date(m.t) > wk) continue;
+    const x = more(m); if (!x) continue;
+    if (type === "half") { const c = [["Goal before half-time", x.ht.o05, "hto"], ["Under 1.5 first-half goals", 1 - x.ht.o15, "htu"]].filter(z => z[1] >= th).map(z => [z[0], z[1], z[2], chanceRight(z[2], z[1])]).sort((a, b) => (b[3] ? b[3].p : b[1]) - (a[3] ? a[3].p : a[1]))[0]; if (c) list.push({ m, lab: c[0], p: c[1], key: c[2], c: c[3] }) }
+    else { const y = type === "corners" ? x.co : x.cd; if (!y) continue; const b = bestLine(y.L, type); if (b[1] >= th) list.push({ m, lab: b[0], p: b[1], key: type === "corners" ? "co" : "cd", c: chanceRight(type === "corners" ? "co" : "cd", b[1]) }) }
+  }
+  list.sort((a, b) => a.m.t.localeCompare(b.m.t));
+  const key = type === "half" ? "hto" : type === "corners" ? "co" : "cd", T = DB.easy[key] && DB.easy[key].tiers.find(t => t[0] === th) || [th, 0, 0];
+  const name = type === "half" ? "First-half" : type === "corners" ? "Corner" : "Card";
+  let h = `<h2 class="sec" style="margin-top:0">${name} picks were right ${T[1] ? pct(T[2] / T[1]) : "–"} of the time in testing</h2>`;
+  h += seg("pt", ui.pt, ths.map(t => [String(t), `${Math.round(t * 100)}%+ bar`]));
+  h += `<div class="kpi"><div><b>${T[1] ? pct(T[2] / T[1]) : "–"}</b><span>Right in testing (${T[1].toLocaleString("en-GB")} tested calls)</span></div></div>`;
+  h += `<p class="note">${type === "half" ? "First-half picks use the same expected goals as the match prediction, scaled to the first 45 minutes." : type === "corners" ? "Corner picks come from each team's corners won and conceded. Corners are close to a coin flip: even the best calls are right only about two times in three." : "Card picks come from each team's cards and how close the game looks. Yellow and red cards count one each. ESPN doesn't name referees, so their card rates can't be used."}</p>`;
+  h += `<h2 class="sec">Next 8 days · ${list.length} pick${list.length === 1 ? "" : "s"}</h2>`;
+  h += list.length ? list.map(z => `<div class="pkw"><button type="button" class="pk" data-m="${esc(z.m.id)}"><span class="lab">${esc(z.lab)}</span><span class="pp"${xa("pk", z.m.id, z.key, "", z.p)}>${z.c ? pct(z.c.p) : pct(z.p)}</span><small>${z.c ? `Chance it's right: ${pct(z.c.p)}, from ${z.c.n.toLocaleString("en-GB")} similar past calls · ` : ""}${esc(tname(z.m.h))} vs ${esc(tname(z.m.a))} · ${esc(NAME[z.m.c])} · ${esc(dayLabel(new Date(z.m.t)))} ${tfmt.format(new Date(z.m.t))}</small></button></div>`).join("") : `<p class="empty">No match in the next 8 days clears the bar yet.</p>`;
+  return h + `<p class="note">The big number is how often past calls with the same confidence came true. Picks are a guide for fun, not betting advice.</p>`;
+}
 function pred(m) { const k = m.id + m.s + m.hs + m.as + m.clk + (m.o ? m.o.join() : "") + (m.lx ? m.lx.join() : ""); if (!predCache.has(k)) predCache.set(k, TF.predict(M, m, { elo: ELO[m.id] })); return predCache.get(k) }
 const canPredict = m => !m.done && m.h && m.a && !/postp|canc|susp|abd/i.test(m.det);
 
@@ -379,11 +444,12 @@ function vPicksEasy(type) {
 }
 function vPicks() {
   const P = DB.bt && DB.bt.picks, K = DB.mk; if (!P) return `<p class="empty">Picks need the latest data.</p>`;
-  const typeSeg = DB.easy ? `<div class="ctl"><select id="ptype" aria-label="Pick type"><option value="win"${ui.ptype === "win" ? " selected" : ""}>Winner picks</option><option value="dch"${ui.ptype === "dch" ? " selected" : ""}>Win or draw picks (safer)</option><option value="goals"${ui.ptype === "goals" ? " selected" : ""}>Goal-line picks</option><option value="roundup"${ui.ptype === "roundup" ? " selected" : ""}>Weekly round-up</option><option value="track"${ui.ptype === "track" ? " selected" : ""}>${PLAY ? "Pick tracker (every pick, right or wrong)" : "Pick tracker (every pick, real prices)"}</option>${PLAY ? "" : `<option value="bets"${ui.ptype === "bets" ? " selected" : ""}>My bets (profit tracker)</option>`}</select></div>` : "";
+  const typeSeg = DB.easy ? `<div class="ctl"><select id="ptype" aria-label="Pick type"><option value="win"${ui.ptype === "win" ? " selected" : ""}>Winner picks</option><option value="dch"${ui.ptype === "dch" ? " selected" : ""}>Win or draw picks (safer)</option><option value="goals"${ui.ptype === "goals" ? " selected" : ""}>Goal-line picks</option>${DB.easy && DB.easy.co ? `<option value="half"${ui.ptype === "half" ? " selected" : ""}>First-half picks</option><option value="corners"${ui.ptype === "corners" ? " selected" : ""}>Corner picks</option><option value="cards"${ui.ptype === "cards" ? " selected" : ""}>Card picks</option>` : ""}<option value="roundup"${ui.ptype === "roundup" ? " selected" : ""}>Weekly round-up</option><option value="track"${ui.ptype === "track" ? " selected" : ""}>${PLAY ? "Pick tracker (every pick, right or wrong)" : "Pick tracker (every pick, real prices)"}</option>${PLAY ? "" : `<option value="bets"${ui.ptype === "bets" ? " selected" : ""}>My bets (profit tracker)</option>`}</select></div>` : "";
   if (ui.ptype === "bets" && PLAY) ui.ptype = "win";
   if (ui.ptype === "bets") return typeSeg + vBets();
   if (ui.ptype === "track") return typeSeg + vTrack();
   if (ui.ptype === "roundup") return typeSeg + vRoundup();
+  if (["half", "corners", "cards"].includes(ui.ptype)) { if (DB.easy && DB.easy.co) return typeSeg + vPicksMore(ui.ptype); ui.ptype = "win" }
   if (ui.ptype !== "win" && DB.easy) return typeSeg + vPicksEasy(ui.ptype);
   if (!["0.55", "0.6", "0.65", "0.7"].includes(ui.pt)) ui.pt = "0.55";
   const tiers = P.tiers || [{ th: P.th, n: P.n, hit: P.hit, share: P.share }], T = tiers.find(t => String(t.th) === ui.pt) || tiers[0], th = T.th;
@@ -498,6 +564,7 @@ function predTab(m) {
   else if (!live) h += `<p class="note">No bookmaker odds for this match yet, so this combines Kickwise's two models only.</p>`;
   if (m.lx) h += `<p class="note">Adjusted for today's lineups: ${esc(tname(m.h))} are missing about ${m.lx[0].toFixed(1)} of their regular starters, ${esc(tname(m.a))} about ${m.lx[1].toFixed(1)}.</p>`;
   h += `<h3>Goals</h3><div class="kv"><div${xa("g", m.id, "xgH")}><b>${p.lh.toFixed(2)}</b><span>${esc(tname(m.h))} expected goals</span></div><div${xa("g", m.id, "xgA")}><b>${p.la.toFixed(2)}</b><span>${esc(tname(m.a))} expected goals</span></div><div${xa("g", m.id, "o15")}><b>${pct(p.o15)}</b><span>Over 1.5 goals</span></div><div${xa("g", m.id, "o25")}><b>${pct(p.o25)}</b><span>Over 2.5 goals</span></div><div${xa("g", m.id, "o35")}><b>${pct(p.o35)}</b><span>Over 3.5 goals</span></div><div${xa("g", m.id, "btts")}><b>${pct(p.btts)}</b><span>Both teams score</span></div><div${xa("g", m.id, "csH")}><b>${pct(p.csH)}</b><span>${esc(tname(m.h))} clean sheet</span></div><div${xa("g", m.id, "csA")}><b>${pct(p.csA)}</b><span>${esc(tname(m.a))} clean sheet</span></div></div>`;
+  if (m.s === "pre") h += moreBlock(m);
   h += builderBlock(m);
   h += `<h3>Every scoreline</h3>` + matrix(p);
   return h;
@@ -899,7 +966,7 @@ function xScore(m, i, j) {
   return `<h3>Why ${pct(v)} for ${i}–${j}</h3><p>With ${esc(H)} expected to score ${p.lh.toFixed(2)} and ${esc(A)} ${p.la.toFixed(2)}, the chance ${esc(H)} score exactly ${i} is about ${pct(pois(i, p.lh))} and ${esc(A)} exactly ${j} about ${pct(pois(j, p.la))}. Multiplying them gives the scoreline's chance, with a small correction that makes 0–0, 1–0, 0–1 and 1–1 a little more or less likely, because real games end that way slightly differently than pure chance predicts.</p><p>${v > 0 ? `That's roughly 1 in ${Math.max(1, Math.round(1 / v))} games like this one.` : ""} Even the most likely exact score usually happens less than 15% of the time.</p>`;
 }
 function xPick(m, key, k, pv) {
-  const c = chanceRight(key, +pv), lab = key === "dch" || key === "safeDc" ? "win or draw" : key.startsWith("o") || key === "u35" ? "goal line" : "winner";
+  const c = chanceRight(key, +pv), lab = key === "dch" || key === "safeDc" ? "win or draw" : key.startsWith("o") || key === "u35" ? "goal line" : key === "hto" || key === "htu" ? "first-half" : key === "co" ? "corner" : key === "cd" ? "card" : "winner";
   let h = `<h3>Why this ${lab} pick shows ${pct(c ? c.p : +pv)}</h3>`;
   h += `<p>The model gives this outcome ${pct(+pv)}. But what matters for a pick is how often picks like it actually came true, so Kickwise looks up every past pick with a similar model chance${key.startsWith("safe") ? " where the bookmakers agreed" : ""}.</p>`;
   if (c) h += `<p class="xcal">${c.n.toLocaleString("en-GB")} similar past picks, ${pct(c.p)} were right. That's the number shown.${PLAY ? "</p>" : ` The fair odds are ${(1 / c.p).toFixed(2)}: lower bookmaker odds than that mean the price is worse than the tested chance.</p>`}`;
@@ -931,6 +998,7 @@ function explainOpen(code) {
   try {
     if (t === "r" && m) h = xResult(m, +a[2]);
     else if (t === "g" && m) h = xGoals(m, a[2]);
+    else if (t === "x" && m) h = xMore(m, a[2]);
     else if (t === "s" && m) h = xScore(m, +a[2], +a[3]);
     else if (t === "pk") h = xPick(m, a[2], a[3], a[4]);
     else if (t === "pr") h = xRating(a[1]);
@@ -1335,7 +1403,7 @@ document.addEventListener("focusout", e => { if (e.target.tagName === "SELECT" &
 document.addEventListener("change", e => {
   if (["trc", "trs", "trf"].includes(e.target.id)) { tr[{ trc: "c", trs: "s", trf: "conf" }[e.target.id]] = e.target.id === "trf" ? +e.target.value : e.target.value; tr.n = 100; trackSheet(); return }
   if (e.target.tagName === "SELECT") e.target.blur();
-  if (e.target.id === "ptype") { ui.ptype = e.target.value; ui.pt = e.target.value === "win" ? "0.55" : "0.8"; render(); return }
+  if (e.target.id === "ptype") { ui.ptype = e.target.value; ui.pt = e.target.value === "win" ? "0.55" : e.target.value === "half" ? "0.7" : e.target.value === "corners" ? "0.6" : e.target.value === "cards" ? "0.65" : "0.8"; render(); return }
   if (e.target.id === "ps") ui.p = e.target.value; else if (e.target.id === "ppos") ui.pos = e.target.value; else if (e.target.id === "pteam") ui.team = e.target.value; else return;
   render();
 });
@@ -1395,7 +1463,7 @@ try { if ("serviceWorker" in navigator && location.protocol === "https:" && !/cl
   const fail = msg => { $("view").innerHTML = `<div class="empty"><p>${msg}</p><p><button type="button" class="star sharebtn" data-hardreset>Clear saved copy and reload</button></p><p class="note">This keeps your favourites and bets. It only clears the app's stored copy of its files and match data.</p></div>` };
   try { DB = await loadSnapshot() } catch (e) { fail("Couldn't load the app's data. Check your connection, then try again."); return }
   try { if (DB.mp && !DB.matches) { DB.matches = TF.unpackMatches(DB.mp); delete DB.mp } for (const [l] of TF.COMPS) DB.tables[l] ??= [];
-    if (DB.bt && DB.bt.params) Object.assign(TF.DEF, DB.bt.params); unpackX(); TF.prep(DB.matches); TF.motivation(DB.matches); ELO = TF.elo(DB.matches).p; refit(true); doneSig = doneSignature(); render(); go();
+    if (DB.bt && DB.bt.params) Object.assign(TF.DEF, DB.bt.params); unpackX(); TF.prep(DB.matches); TF.motivation(DB.matches); ELO = TF.elo(DB.matches).p; try { SIDE = TF.side(DB.matches) } catch (e) { SIDE = null } refit(true); doneSig = doneSignature(); render(); go();
   } catch (e) { console.error(e); fail("Something went wrong while starting Kickwise, probably an out-of-date saved copy.") }
 })();
 }
