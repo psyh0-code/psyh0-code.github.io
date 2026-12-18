@@ -2,6 +2,7 @@
 <html lang="en" translate="no">
 <head><meta name="google" content="notranslate">
 <meta charset="utf-8">
+<meta name="kw-build" content="21">
 <meta name="copyright" content="© 2026 Kickwise. All rights reserved.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kickwise football</title>
@@ -435,6 +436,15 @@ details.yest>:not(summary){margin-left:14px;margin-right:14px}details.yest>.star
 @media(prefers-reduced-motion:no-preference){.you,.empty2,details.yest,.apkbar{animation:kwIn .28s ease both}@keyframes kwIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}}
 .you{background:linear-gradient(180deg,var(--c1),var(--c2))}
 .youh b{font-family:"Barlow Condensed";font-size:20px;letter-spacing:.01em}
+
+/* fixes 2026-12-18 midday: solid phone header, rows inside yesterday's picks */
+@media(max-width:1023px){header{background:color-mix(in srgb,var(--bg0) 97%,transparent)!important}}
+details.yest>.tp{width:calc(100% - 28px);box-sizing:border-box}
+details.yest>.tp .tpp{white-space:nowrap}
+.tp{box-sizing:border-box}.tpp{white-space:nowrap}
+.chip{box-sizing:border-box;background:var(--c3)}.chip img{border-radius:50%;object-fit:contain;flex:none}
+.suq{display:block;margin:6px 0 4px;background:var(--c3)}.suq::placeholder{color:var(--mute)}
+.chip .badge{width:22px;height:22px;min-width:22px;font-size:8px;flex:none}
 </style>
 </head>
 <body>
