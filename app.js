@@ -10,7 +10,9 @@ const CUPS = [...new Set(Object.values(CUPOF).flat())], SHOWN = new Set([...MAIN
 document.documentElement.dataset.pal = "gold";
 let PLAY = false, IN_APP = false; try { if (new URLSearchParams(location.search).get("app") === "play") store.set("tf-play", "1"); if (/[?&]src=android/.test(location.search) || /^android-app:/.test(document.referrer)) store.set("tf-inapp", "1"); PLAY = store.get("tf-play") === "1"; IN_APP = PLAY || store.get("tf-inapp") === "1" } catch (e) { }
 // Store edition wording (Google Play): predictions language, no betting calls to action
-const PLAYW = [["Bet builder", "Combo builder"], ["My bets (profit tracker)", "My tracked picks"], ["Track this bet", "Save this combo"], ["Track bet", "Save"], ["Worth it only at odds of", "Fair odds"], ["Enter the odds you actually got and your stake.", "Enter the odds and a stake to follow it."], ["+ Slip", "+ Combo"]];
+// Google Play edition: predictions only. Bet builder, prices, profit and bet tracking are switched off in code (PLAY checks);
+// these replacements keep the remaining explanations neutral (the market is described, never promoted or linked).
+const PLAYW = [["or link to bookmakers", "or link to betting sites"], ["the bookmakers price it", "the market prices it"], ["With their margin removed, bookmakers price it", "With its margin removed, the market prices it"], ["They agree with the model", "It agrees with the model"], ["Because they react to team news, their view", "Because it reacts to team news, its view"], ["Bookmaker prices", "Market prices"], ["Bookmaker,", "Market,"], ["against real bookmaker odds", "against real market prices"], ["real bookmaker odds", "real market prices"], ["bookmakers' best price", "best market price"], ["bookmakers' prices", "market prices"], ["bookmaker's price", "market price"], ["bookmaker odds", "market prices"], ["the bookmakers", "the market"], ["The bookmakers", "The market"], ["Bookmakers", "Market"], ["bookmakers", "the market"], ["bookmaker", "market"], ["Bet builder", "Combo builder"], ["My bets (profit tracker)", "My tracked picks"]];
 const playw = h => PLAY ? PLAYW.reduce((t, [a, b]) => t.split(a).join(b), h) : h;
 let ELO = {}, DB = null, M = null, live = null, league = store.get("tf-league") || "eng.1";
 if (!NAME[league]) league = "eng.1";
@@ -321,7 +323,7 @@ function vModel0() {
   if (B.bySeason) h += `<h2 class="sec">Accuracy by season</h2><div class="scroll"><table><thead><tr><th style="text-align:left">Season</th><th>Matches</th><th>Correct</th><th>Log loss</th></tr></thead><tbody>` + Object.entries(B.bySeason).map(([k, v]) => `<tr><td class="tn">${esc(k)}</td><td>${v.n.toLocaleString("en-GB")}</td><td>${Math.round(v.acc * 100)}%</td><td>${v.logloss.toFixed(3)}</td></tr>`).join("") + `</tbody></table></div>`;
   h += `<h2 class="sec">Accuracy by competition</h2><div class="scroll"><table><thead><tr><th style="text-align:left">Competition</th><th>Matches</th><th>Correct</th><th>Log loss</th></tr></thead><tbody>` + TF.COMPS.filter(([k]) => B.per[k]).map(([k, n]) => `<tr><td class="tn">${esc(n)}</td><td>${B.per[k].n}</td><td>${Math.round(B.per[k].acc * 100)}%</td><td>${B.per[k].logloss.toFixed(3)}</td></tr>`).join("") + `</tbody></table></div>`;
   const K = DB.mk;
-  if (K) { const best = K.wGrid.reduce((a, b) => b[1] < a[1] ? b : a);
+  if (K && !PLAY) { const best = K.wGrid.reduce((a, b) => b[1] < a[1] ? b : a);
     h += `<h2 class="sec">Against the bookmakers</h2><div class="scroll"><table><thead><tr><th style="text-align:left">On ${K.n.toLocaleString("en-GB")} matches with clean pre-match odds</th><th>Correct</th><th>Log loss</th></tr></thead><tbody><tr><td style="text-align:left">Kickwise model</td><td>${(K.model[1] * 100).toFixed(1)}%</td><td>${K.model[0].toFixed(3)}</td></tr><tr><td style="text-align:left">Bookmakers (average of up to 9, margin removed)</td><td>${(K.market[1] * 100).toFixed(1)}%</td><td>${K.market[0].toFixed(3)}</td></tr><tr><td style="text-align:left">Blend shown in the app (${Math.round(M.w * 100)}% bookmakers)</td><td>${((K.wGrid.find(x => x[0] === 0.9) || best)[2] * 100).toFixed(1)}%</td><td>${(K.wGrid.find(x => x[0] === 0.9) || best)[1].toFixed(3)}</td></tr></tbody></table></div><p class="note">The bookmakers are still more accurate than the model on its own. Their prices include team news, injuries and huge amounts of money, which free data can't match. So when odds exist, the app leans almost fully on them, and uses the model to confirm picks and to cover matches with no odds yet. ESPN's stored odds for September 2023 to November 2025 were updated during or after games, so those seasons are left out of this test.</p>`; }
   // power ranking across Europe
   const dom = {}; for (const l of TF.DOM) for (const r of DB.tables[l] || []) dom[r.id] = l;
@@ -333,8 +335,8 @@ function vModel0() {
   h += `<h2 class="sec">How it works</h2><div class="note" style="max-width:75ch"><p>Each team gets an attack and a defence rating, plus each competition gets a scoring level and a home advantage. They are fitted to every result since the 2019-20 season in all eleven competitions, their domestic cups and 17 more European leagues (${(M.rows || B.total).toLocaleString("en-GB")} matches in the current fit), with older matches counting less: a match from a year ago counts ${Math.round(Math.exp(-P.xi * 365) * 100)}% as much as one from today. Ratings are pulled gently toward average so a few lucky results don't swing them.</p><p>Ratings learn from shots as well as goals: each team's output in a match counts 60% actual goals and 40% expected goals from shots on target, because shots are a steadier sign of quality than goals. This improved the tested accuracy. Rest days between matches were tested too and did not help, so they are left out.</p><p>A second, independent model runs alongside: an Elo rating for every team, updated after each match by the result and the margin. The app combines the two (70% goals model, 30% Elo), because two different methods make different mistakes and averaging them tested better than either alone.</p><p>Domestic cup games (FA Cup, Copa del Rey and the rest) also feed the ratings, which helps rate teams against lower-division sides and newly promoted clubs. Results from 17 more leagues (third and fourth divisions in England, second divisions in Spain, Germany, Italy, France and the Netherlands, plus the Belgian, Turkish, Scottish, Austrian, Swiss, Danish, Greek, Swedish and Norwegian leagues) feed the ratings too, so promoted teams arrive with a rating already earned. They aren't shown as competitions in the app; adding them raised winner-pick accuracy by about one point in testing. Late in a season, a team that can no longer move into or out of any table zone has its expected goals lowered slightly, since dead-rubber games are played with less at stake. Each league's draw rate is calibrated separately, because some leagues draw more often than the model alone expects. Rest days between matches were tested again with cup games included and still didn't help, so they stay out.</p><p>Once lineups are out (about an hour before kickoff), the goals model also checks who actually starts: it compares the XI with each team's 11 most regular starters over their last 10 games and lowers a side's expected goals for each regular who is missing. This was learned from more than 17,000 lineups since July 2022.</p><p>For a match, the ratings give each side's expected goals. A Dixon-Coles adjusted Poisson model turns those into the chance of every scoreline, and those add up to win, draw and loss chances, goal lines and clean sheets. During a match, it recalculates from the current score and the time left.</p><p>When ESPN shows bookmaker odds for a match, the app removes the bookmaker's margin and blends them in at ${Math.round(P.w * 100)}%, the weight that tested best against ${K ? K.n.toLocaleString("en-GB") : "thousands of"} matches with real odds, because betting markets also price in team news the model can't see, such as injuries and lineups. The accuracy figures at the top are for the model alone.</p><p>Settings were chosen by testing a grid of options on the same walk-forward test: time decay ${P.xi}/day, shrinkage ${P.reg}, low-score adjustment ${P.rho}, ${Math.round(P.shrink * 100)}% pull toward a three-way split.</p></div>`;
   return h;
 }
-const minOdds = p => p > 0 ? `<b class="mo">Worth it only at odds of ${(1 / p).toFixed(2)} or more</b><br>` : "";
-const addBtn = (m, k) => `<button type="button" class="pkadd" data-add="${esc(m.id)}|${k}" aria-pressed="${slip.some(l => l.mid === m.id && l.k === k)}" aria-label="Add to bet builder">+ Slip</button>`;
+const minOdds = p => !PLAY && p > 0 ? `<b class="mo">Worth it only at odds of ${(1 / p).toFixed(2)} or more</b><br>` : "";
+const addBtn = (m, k) => PLAY ? "" : `<button type="button" class="pkadd" data-add="${esc(m.id)}|${k}" aria-pressed="${slip.some(l => l.mid === m.id && l.k === k)}" aria-label="Add to bet builder">+ Slip</button>`;
 const pickCache = new Map();
 function pickOf(m) { const ck = m.id + (m.lx ? m.lx.join() : "") + (M && M.n || ""); if (pickCache.has(ck) && pickCache.get(ck).M === M) return pickCache.get(ck).r; const p = TF.predict(M, m, { blend: false }).dc, k = p.indexOf(Math.max(...p)), r = { k, p: p[k] }; pickCache.set(ck, { M, r }); return r }
 const pickLabel = (m, k) => k === 1 ? "Draw" : esc(tname(k === 0 ? m.h : m.a)) + " to win";
@@ -377,7 +379,8 @@ function vPicksEasy(type) {
 }
 function vPicks() {
   const P = DB.bt && DB.bt.picks, K = DB.mk; if (!P) return `<p class="empty">Picks need the latest data.</p>`;
-  const typeSeg = DB.easy ? `<div class="ctl"><select id="ptype" aria-label="Pick type"><option value="win"${ui.ptype === "win" ? " selected" : ""}>Winner picks</option><option value="dch"${ui.ptype === "dch" ? " selected" : ""}>Win or draw picks (safer)</option><option value="goals"${ui.ptype === "goals" ? " selected" : ""}>Goal-line picks</option><option value="roundup"${ui.ptype === "roundup" ? " selected" : ""}>Weekly round-up</option><option value="track"${ui.ptype === "track" ? " selected" : ""}>Pick tracker (every pick, real prices)</option><option value="bets"${ui.ptype === "bets" ? " selected" : ""}>My bets (profit tracker)</option></select></div>` : "";
+  const typeSeg = DB.easy ? `<div class="ctl"><select id="ptype" aria-label="Pick type"><option value="win"${ui.ptype === "win" ? " selected" : ""}>Winner picks</option><option value="dch"${ui.ptype === "dch" ? " selected" : ""}>Win or draw picks (safer)</option><option value="goals"${ui.ptype === "goals" ? " selected" : ""}>Goal-line picks</option><option value="roundup"${ui.ptype === "roundup" ? " selected" : ""}>Weekly round-up</option><option value="track"${ui.ptype === "track" ? " selected" : ""}>${PLAY ? "Pick tracker (every pick, right or wrong)" : "Pick tracker (every pick, real prices)"}</option>${PLAY ? "" : `<option value="bets"${ui.ptype === "bets" ? " selected" : ""}>My bets (profit tracker)</option>`}</select></div>` : "";
+  if (ui.ptype === "bets" && PLAY) ui.ptype = "win";
   if (ui.ptype === "bets") return typeSeg + vBets();
   if (ui.ptype === "track") return typeSeg + vTrack();
   if (ui.ptype === "roundup") return typeSeg + vRoundup();
@@ -413,7 +416,7 @@ function vPicks() {
     const no = L.filter(x => ok(x.r.old, x.r.y)).length, nn = L.filter(x => ok(x.r.nw, x.r.y)).length;
     h += `<h2 class="sec">Last ${L.length} matches: previous model ${no} right, current model ${nn} right</h2><div class="scroll"><table><thead><tr><th style="text-align:left">Match</th><th>Score</th><th>Previous</th><th>Current</th></tr></thead><tbody>${L.map(({ r, m }) => `<tr><td class="tn" style="max-width:none">${esc(tname(m.h))} – ${esc(tname(m.a))}<br><small style="color:var(--mute)">${esc(sdfmt.format(new Date(m.t)))} · ${esc(NAME[m.c])}</small></td><td>${m.hs}–${m.as}</td><td>${ok(r.old, r.y) ? "✓" : "✗"} ${lab(m, r.old)}</td><td>${ok(r.nw, r.y) ? '<b class="hl">✓</b>' : "✗"} ${lab(m, r.nw)}</td></tr>`).join("")}</tbody></table></div><p class="note">Ten matches is too few to judge a model: one surprise result swings it by 10 points.</p>`;
   }
-  if (K) h += `<h2 class="sec">Why there are no "value bets"</h2><p class="note">Value bets back a result when the model rates it higher than the bookmaker's price. Tested at the best available price across up to 9 bookmakers, they lost money every way: ${K.value.map(v => `${Math.round(-v[2] * 1000) / 10}% per bet over ${v[1].toLocaleString("en-GB")} bets with a ${Math.round(v[0] * 100)}% edge filter`).join("; ")}. The bookmakers' prices were more accurate than the model, so the app doesn't suggest them.</p>`;
+  if (K && !PLAY) h += `<h2 class="sec">Why there are no "value bets"</h2><p class="note">Value bets back a result when the model rates it higher than the bookmaker's price. Tested at the best available price across up to 9 bookmakers, they lost money every way: ${K.value.map(v => `${Math.round(-v[2] * 1000) / 10}% per bet over ${v[1].toLocaleString("en-GB")} bets with a ${Math.round(v[0] * 100)}% edge filter`).join("; ")}. The bookmakers' prices were more accurate than the model, so the app doesn't suggest them.</p>`;
   return h + `<p class="note">The model retrains every day on new results, and these records update with it. Picks are a guide for fun, not betting advice.</p>`;
 }
 const VIEWS = { picks: vPicks, matches: vMatches, table: vTable, players: vPlayers, news: vNews, model: vModel };
@@ -461,11 +464,30 @@ function matrix(p) {
   return h + `</div><p class="note">Rows: ${esc(team(openM().h)[0])} goals. Columns: ${esc(team(openM().a)[0])} goals. Numbers are % chances.</p>`;
 }
 const openM = () => DB.matches.find(x => x.id === openId);
+const poisP = (k, l) => { let f = 1; for (let i = 2; i <= k; i++) f *= i; return Math.exp(-l) * l ** k / f };
+// what the model said before kickoff: stored by the daily build (walk-forward test), else worked out in a background worker
+const preCache = new Map(); let preW = null, preIdx = null;
+function preMatch(m) {
+  if (preCache.has(m.id)) return preCache.get(m.id);
+  if (!preIdx) { preIdx = new Map(); for (const r of (DB.bt && DB.bt.tlog) || []) preIdx.set(r[0], r) }
+  const r = preIdx.get(m.id);
+  if (r) { const v = { model: [r[5] / 1000, r[6] / 1000, r[7] / 1000], lh: r[10] != null ? r[10] / 100 : null, la: r[11] != null ? r[11] / 100 : null }; preCache.set(m.id, v); return v }
+  preCache.set(m.id, null);
+  const local = () => { try { const M0 = TF.fit(fitSet(), m.t, { init: M, dr: DB.fit && DB.fit.dr }), p = TF.predict(M0, Object.assign({}, m, { s: "pre" }), { blend: false }); preCache.set(m.id, { model: p.model, lh: p.lh, la: p.la }) } catch (e) { } };
+  try {
+    if (!preW) { preW = new Worker("fitworker.js"); if (XM.length) preW.postMessage({ xm: XM });
+      preW.onmessage = e => { const d = e.data; if (!d.pre) return; if (!d.err) preCache.set(d.pre, { model: d.model, lh: d.lh, la: d.la }); if (openId === d.pre && $("sheet").open && ui.mt === "pred") sheet(d.pre) };
+      preW.onerror = ev => { ev.preventDefault?.(); preW = null } }
+    preW.postMessage({ pre: m.id, def: TF.DEF, m: DB.matches.filter(x => x.s === "post" && x.t < m.t), t: m.t, init: M, dr: DB.fit && DB.fit.dr, match: Object.assign({}, m, { s: "pre" }) });
+  } catch (e) { setTimeout(() => { local(); if (openId === m.id && $("sheet").open) sheet(m.id) }, 50) }
+  return null;
+}
 function predTab(m) {
   if (m.done) {
-    const M0 = TF.fit(fitSet(), m.t, { init: M, dr: DB.fit && DB.fit.dr }), p = TF.predict(M0, Object.assign({}, m, { s: "pre" }), { blend: false });
+    const p = preMatch(m);
+    if (!p) return `<h3>What the model said before kickoff</h3><p class="empty">Working out the pre-match prediction…</p>`;
     const y = m.hs > m.as ? 0 : m.hs === m.as ? 1 : 2;
-    return `<h3>What the model said before kickoff</h3>${probBar(p.model, 1)}<div class="prob"><div><b style="color:var(--home)">${pct(p.model[0])}</b><span>${esc(tname(m.h))}</span></div><div><b>${pct(p.model[1])}</b><span>Draw</span></div><div><b style="color:var(--away)">${pct(p.model[2])}</b><span>${esc(tname(m.a))}</span></div></div><p class="note">Expected goals before kickoff: ${p.lh.toFixed(2)} – ${p.la.toFixed(2)}. Final score ${m.hs}–${m.as}, which the model gave a ${pct(p.model[y])} chance as a result type and ${pct((p.grid.find(g => g[0] === m.hs && g[1] === m.as) || [0, 0, 0])[2])} as an exact score.</p>`;
+    return `<h3>What the model said before kickoff</h3>${probBar(p.model, 1)}<div class="prob"><div><b style="color:var(--home)">${pct(p.model[0])}</b><span>${esc(tname(m.h))}</span></div><div><b>${pct(p.model[1])}</b><span>Draw</span></div><div><b style="color:var(--away)">${pct(p.model[2])}</b><span>${esc(tname(m.a))}</span></div></div><p class="note">${p.lh != null ? `Expected goals before kickoff: ${p.lh.toFixed(2)} – ${p.la.toFixed(2)}. ` : ""}Final score ${m.hs}–${m.as}, which the model gave a ${pct(p.model[y])} chance as a result type${p.lh != null ? ` and about ${pct(poisP(m.hs, p.lh) * poisP(m.as, p.la))} as an exact score` : ""}.</p>`;
   }
   if (!canPredict(m)) return `<p class="empty">No prediction for this match.</p>`;
   const p = pred(m), live = m.s === "in";
@@ -532,7 +554,7 @@ function teamSheet(id) {
   if (res.length) h += `<h3>Recent results</h3>` + res.map(line).join("");
   if (top.length) h += `<h3>Top players this league season</h3><table class="cmp"><tr><th style="text-align:left">Player</th><th>Apps</th><th>G</th><th>A</th><th>Shots</th></tr>${top.map(p => `<tr><td><div class="prow">${pPhoto(p)}<span>${esc(p.n)} ${rBadge(p.app >= 3 ? pRating(p, l) : null, p.id)} <small style="color:var(--mute)">${esc(p.pos)}</small></span></div></td><td>${p.app}</td><td>${p.g}</td><td>${p.a}</td><td>${p.sh}</td></tr>`).join("")}</table>`;
   if (inj.length) h += `<h3>Injury list</h3><p class="note">${inj.map(p => esc(p.n) + " (" + esc(p.inj) + ")").join(", ")}</p>`;
-  $("sheet").innerHTML = h + `</div>`; if (!$("sheet").open) $("sheet").showModal(); $("sheet").scrollTop = 0;
+  $("sheet").innerHTML = playw(h + `</div>`); if (!$("sheet").open) $("sheet").showModal(); $("sheet").scrollTop = 0;
 }
 
 function searchSheet() {
@@ -612,14 +634,14 @@ function slipCalc() {
   return { p: games.length ? p : 0, games, legs: games.reduce((s, g) => s + g.keys.length, 0) };
 }
 function builderBlock(m) {
-  if (m.done || !canPredict(m)) return "";
+  if (PLAY || m.done || !canPredict(m)) return "";
   const inSlip = k => slip.some(l => l.mid === m.id && l.k === k);
   return `<h3>Bet builder</h3><p class="note">Tap selections to add them to your builder. Selections in the same match are combined using the full score model, so linked outcomes (like a win and over 1.5 goals) are counted correctly.</p><div class="scs">${MKTS.map(([k, lab]) => `<button type="button" class="bb" data-add="${esc(m.id)}|${k}" aria-pressed="${inSlip(k)}">${esc(lab(m))} · <b>${pct(legProb(m, [k]))}</b></button>`).join("")}</div>`;
 }
 function slipBar() {
   const el = $("slipbar"); if (!el) return;
   const c = slip.length && DB && M ? slipCalc() : null;
-  if (!c || !c.legs) { el.hidden = true; document.body.style.paddingBottom = ""; return }
+  if (PLAY || !c || !c.legs) { el.hidden = true; document.body.style.paddingBottom = ""; return }
   el.hidden = false; document.body.style.paddingBottom = "72px";
   el.innerHTML = `<button type="button" id="openslip"><span>Bet builder · ${c.legs} selection${c.legs === 1 ? "" : "s"}</span><b>${pct(c.p)}</b></button>`; if (PLAY) el.innerHTML = playw(el.innerHTML);
 }
@@ -880,9 +902,9 @@ function xPick(m, key, k, pv) {
   const c = chanceRight(key, +pv), lab = key === "dch" || key === "safeDc" ? "win or draw" : key.startsWith("o") || key === "u35" ? "goal line" : "winner";
   let h = `<h3>Why this ${lab} pick shows ${pct(c ? c.p : +pv)}</h3>`;
   h += `<p>The model gives this outcome ${pct(+pv)}. But what matters for a pick is how often picks like it actually came true, so Kickwise looks up every past pick with a similar model chance${key.startsWith("safe") ? " where the bookmakers agreed" : ""}.</p>`;
-  if (c) h += `<p class="xcal">${c.n.toLocaleString("en-GB")} similar past picks, ${pct(c.p)} were right. That's the number shown. The fair odds are ${(1 / c.p).toFixed(2)}: lower bookmaker odds than that mean the price is worse than the tested chance.</p>`;
+  if (c) h += `<p class="xcal">${c.n.toLocaleString("en-GB")} similar past picks, ${pct(c.p)} were right. That's the number shown.${PLAY ? "</p>" : ` The fair odds are ${(1 / c.p).toFixed(2)}: lower bookmaker odds than that mean the price is worse than the tested chance.</p>`}`;
   if (key.startsWith("safe")) h += `<p><b>Safe pick</b> means two independent views agree: Kickwise's model and the bookmakers' prices (margin removed) both make this the likely outcome above the bar.</p>`;
-  h += `<p>Tests show hit rate isn't profit: across tested seasons, even safe picks lost a little money at typical prices.</p>`;
+  if (!PLAY) h += `<p>Tests show hit rate isn't profit: across tested seasons, even safe picks lost a little money at typical prices.</p>`;
   return h + (m && k !== "" && !isNaN(+k) && canPredict(m) && m.s === "pre" ? xResultFactors(m, +k) : "");
 }
 function xResultFactors(m, k) { const { F } = whyFactors(m), up = F.filter(f => f.w > 0.05 && f.side === k); return up.length ? `<h4>What backs it</h4><ul>${up.map(f => `<li><b>${f.k}:</b> ${f.txt}</li>`).join("")}</ul>` : "" }
@@ -1229,12 +1251,15 @@ function vTrack() {
   const pl = P.reduce((s, e) => s + (e.res === "won" ? e.price - 1 : -1), 0), clv = S.filter(e => e.mk != null && e.cmk != null), beat = clv.filter(e => e.cmk > e.mk);
   const f2 = v => (v < 0 ? "−" : v > 0 ? "+" : "") + Math.abs(v).toFixed(2);
   let h = seg("tk", mode, [["live", "Live log"], ["bt", "This season (tested)"]]);
+  if (PLAY) h += `<div class="kpi"><div><b>${S.length ? Math.round(W.length / S.length * 100) + "%" : "–"}</b><span>Picks right (${W.length} of ${S.length} settled)</span></div><div><b>${R.filter(e => !e.res).length}</b><span>Waiting for kick-off or result</span></div></div><p class="note">Every winner pick is logged automatically each morning before kick-off and marked right or wrong after the match. Nothing is edited afterwards.</p>`;
+  else {
   h += `<div class="kpi"><div><b>${S.length ? Math.round(W.length / S.length * 100) + "%" : "–"}</b><span>Picks right (${W.length} of ${S.length} settled)</span></div><div><b style="color:${pl >= 0 ? "var(--home)" : "var(--away)"}">${P.length ? f2(pl) : "–"}</b><span>Profit betting 1 unit on each at the best price${mode === "live" ? " when logged" : " at kickoff"}</span></div><div><b>${P.length ? (pl / P.length * 100).toFixed(1) + "%" : "–"}</b><span>Return per bet</span></div>${mode === "live" ? `<div><b>${clv.length ? Math.round(beat.length / clv.length * 100) + "%" : "–"}</b><span>Beat the closing odds (the market moved toward the pick after it was logged)</span></div>` : ""}</div>`;
   h += `<p class="note">${mode === "live" ? "Every winner pick is logged automatically each morning (05:47) before kickoff, with the bookmakers' best price at that moment, and settled after the match. Nothing is edited afterwards. Beating the closing odds more than half the time is the clearest sign of a real edge; below half means the bookmakers knew more." : "The same rules applied to this season's matches, each predicted only from earlier results, at the best closing price. This is the honest track record so far, before live logging started."} Only bet money you can afford to lose.</p>`;
+  }
   const open = R.filter(e => !e.res);
   const row = e => { const m = DB.matches.find(x => x.id === e.id) || e, won = e.res === "won", r = e.res === "won" || e.res === "lost";
     const lab = e.k === 1 ? "Draw" : esc(tname(e.k === 0 ? e.h : e.a)) + " to win", mv = e.mk != null && e.cmk != null ? (e.cmk > e.mk ? `<span style="color:var(--home)">▲ odds shortened</span>` : e.cmk < e.mk ? `<span style="color:var(--away)">▼ odds drifted</span>` : "") : "";
-    return `<button type="button" class="tp" data-m="${esc(e.id)}"><span class="cm" style="background:${r ? (won ? "var(--home)" : "var(--away)") : "var(--mute)"}"></span><span class="tpl"><b>${lab}</b> <small style="color:var(--mute)">· ${e.type === "safe" ? "safe pick" : "model pick"}</small><small style="display:block">${esc(tname(e.h))} ${e.sc ? e.sc[0] + "–" + e.sc[1] : "vs"} ${esc(tname(e.a))} · ${esc(sdfmt.format(new Date(e.t)))} · model ${pct(e.p)}${e.price ? ` · price ${(+e.price).toFixed(2)}` : ""}${e.cprice && e.cprice !== e.price ? ` → closing ${(+e.cprice).toFixed(2)}` : ""} ${mv}</small></span><span class="tpp" style="font-size:18px;color:${r ? (won ? "var(--home)" : "var(--away)") : "var(--mute)"}">${r ? (won ? (e.price ? f2(e.price - 1) : "Won") : "−1.00") : e.res === "void" ? "Void" : "Open"}</span></button>` };
+    return `<button type="button" class="tp" data-m="${esc(e.id)}"><span class="cm" style="background:${r ? (won ? "var(--home)" : "var(--away)") : "var(--mute)"}"></span><span class="tpl"><b>${lab}</b> <small style="color:var(--mute)">· ${e.type === "safe" ? "safe pick" : "model pick"}</small><small style="display:block">${esc(tname(e.h))} ${e.sc ? e.sc[0] + "–" + e.sc[1] : "vs"} ${esc(tname(e.a))} · ${esc(sdfmt.format(new Date(e.t)))} · model ${pct(e.p)}${!PLAY && e.price ? ` · price ${(+e.price).toFixed(2)}` : ""}${!PLAY && e.cprice && e.cprice !== e.price ? ` → closing ${(+e.cprice).toFixed(2)}` : ""} ${PLAY ? "" : mv}</small></span><span class="tpp" style="font-size:18px;color:${r ? (won ? "var(--home)" : "var(--away)") : "var(--mute)"}">${r ? (won ? (e.price && !PLAY ? f2(e.price - 1) : "Right") : PLAY ? "Wrong" : "−1.00") : e.res === "void" ? "Void" : "Open"}</span></button>` };
   if (open.length) h += `<h2 class="sec">Open picks · ${open.length}</h2><div class="panel">${open.map(row).join("")}</div>`;
   h += `<h2 class="sec">Settled · ${S.length}</h2>` + (S.length ? `<div class="panel">${S.slice().reverse().slice(0, 150).map(row).join("")}</div>` : `<p class="empty">The first logged picks settle after tonight's games.</p>`);
   return h;
@@ -1369,7 +1394,7 @@ try { if ("serviceWorker" in navigator && location.protocol === "https:" && !/cl
   render();
   const fail = msg => { $("view").innerHTML = `<div class="empty"><p>${msg}</p><p><button type="button" class="star sharebtn" data-hardreset>Clear saved copy and reload</button></p><p class="note">This keeps your favourites and bets. It only clears the app's stored copy of its files and match data.</p></div>` };
   try { DB = await loadSnapshot() } catch (e) { fail("Couldn't load the app's data. Check your connection, then try again."); return }
-  try { for (const [l] of TF.COMPS) DB.tables[l] ??= [];
+  try { if (DB.mp && !DB.matches) { DB.matches = TF.unpackMatches(DB.mp); delete DB.mp } for (const [l] of TF.COMPS) DB.tables[l] ??= [];
     if (DB.bt && DB.bt.params) Object.assign(TF.DEF, DB.bt.params); unpackX(); TF.prep(DB.matches); TF.motivation(DB.matches); ELO = TF.elo(DB.matches).p; refit(true); doneSig = doneSignature(); render(); go();
   } catch (e) { console.error(e); fail("Something went wrong while starting Kickwise, probably an out-of-date saved copy.") }
 })();

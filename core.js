@@ -83,6 +83,20 @@ C.normSummary = function (j) {
   return { stats, ev, lu, series, lf, ref: ((info.officials || [])[0] || {}).displayName || "", att: info.attendance || 0 };
 };
 
+/* ---------- compact match list for the website download (about a third of the size) ---------- */
+// row: [id, comp index, minutes since 2019-01-01, state 0 pre / 1 in / 2 post, home id, away id, home goals, away goals,
+//       shots [h, a, h on target, a on target] or 0, flags (1 cup, 2 "done" differs from state), {any other fields}]
+C.packMatches = function (ms) {
+  const cs = [...new Set(ms.map(m => m.c))], D0 = Date.UTC(2019, 0, 1);
+  return { c: cs, r: ms.map(m => { const { id, c, t, s, done, h, a, hs, as, sh, cup, rh, ra, mo, ...x } = m;
+    const r = [+id, cs.indexOf(c), Math.round((Date.parse(t) - D0) / 6e4), s === "post" ? 2 : s === "in" ? 1 : 0, h ? +h : 0, a ? +a : 0, hs ?? null, as ?? null, sh || 0, (cup ? 1 : 0) | (!!done !== (s === "post") ? 2 : 0)];
+    if (Object.keys(x).length) r.push(x); return r; }) };
+};
+C.unpackMatches = function (P) {
+  const D0 = Date.UTC(2019, 0, 1);
+  return P.r.map(r => { const s = r[3] === 2 ? "post" : r[3] === 1 ? "in" : "pre", m = { id: String(r[0]), c: P.c[r[1]], t: new Date(D0 + r[2] * 6e4).toISOString().slice(0, 16) + "Z", s, done: (s === "post") !== !!(r[9] & 2), h: r[4] ? String(r[4]) : null, a: r[5] ? String(r[5]) : null, hs: r[6], as: r[7] };
+    if (r[8]) m.sh = r[8]; if (r[9] & 1) m.cup = 1; if (r[10]) Object.assign(m, r[10]); return m; });
+};
 /* ---------- model ---------- */
 // days since each team's previous match (in these competitions), stored on the match as rh/ra
 C.prep = function (matches) {
