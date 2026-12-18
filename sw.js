@@ -1,23 +1,34 @@
-// Kickwise offline cache. App files: network first (2.5 s), cache if slow or offline.
-// data.json: served from cache at once (instant open, works offline), refreshed in the background.
+// Kickwise offline cache.
+// App files: network first (bypassing the browser's HTTP cache), cached copy if slow (2.5 s) or offline.
+// data.json: cached copy if it is under 30 minutes old, otherwise the network (cached copy if offline or after 8 s).
 // Team logos and player photos: cached after first view.
-const C = "kickwise-v12", IMG = "kickwise-img", SHELL = ["./", "index.html", "core.js", "fitworker.js", "app.js", "data.json", "manifest.json", "icon-192.png", "icon-512.png", "privacy.html"];
-self.addEventListener("install", e => e.waitUntil(caches.open(C).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
+const C = "kickwise-v13", IMG = "kickwise-img", SHELL = ["./", "index.html", "core.js", "fitworker.js", "app.js", "data.json", "manifest.json", "icon-192.png", "icon-512.png", "privacy.html"];
+self.addEventListener("install", e => e.waitUntil(caches.open(C).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C && k !== IMG).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 const put = (req, r, name) => { if (r && (r.ok || r.type === "opaque")) { const cp = r.clone(); caches.open(name || C).then(c => c.put(req, cp)) } return r };
+const fresh = req => fetch(req.mode === "navigate" ? req : new Request(req, { cache: "no-cache" }));
+// race the network against a timeout; fall back to the cached copy
+const netFirst = (req, ms) => new Promise(res => {
+  let done = false; const fin = r => { if (!done && r) { done = true; res(r) } };
+  const cached = () => caches.match(req, { ignoreSearch: true });
+  const t = setTimeout(() => cached().then(fin), ms);
+  fresh(req).then(r => { if (r.ok) { put(req, r); clearTimeout(t); fin(r) } else cached().then(c => fin(c || r)) })
+    .catch(() => { clearTimeout(t); cached().then(c => fin(c || Response.error())) });
+});
 self.addEventListener("fetch", e => {
-  if (e.request.method !== "GET") return;
-  const u = new URL(e.request.url);
-  if (u.hostname === "a.espncdn.com") { e.respondWith(caches.open(IMG).then(c => c.match(e.request).then(r => r || fetch(e.request).then(x => put(e.request, x, IMG))))); return }
+  const req = e.request;
+  if (req.method !== "GET") return;
+  const u = new URL(req.url);
+  if (u.hostname === "a.espncdn.com") { e.respondWith(caches.open(IMG).then(c => c.match(req).then(r => r || fetch(req).then(x => put(req, x, IMG)))).catch(() => fetch(req))); return }
   if (u.origin !== location.origin) return;
   if (/data\.json$/.test(u.pathname)) {
-    e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(hit => { const net = fetch(e.request).then(r => put(e.request, r)); if (hit) { e.waitUntil(net.catch(() => {})); return hit } return net }));
+    e.respondWith(caches.match(req, { ignoreSearch: true }).then(hit => {
+      const age = hit ? Date.now() - Date.parse(hit.headers.get("date") || 0) : Infinity;
+      if (hit && age < 30 * 60e3) return hit;
+      return hit ? netFirst(req, 8000) : fresh(req).then(r => put(req, r));
+    }));
     return;
   }
-  if (/app\.js$|core\.js$|fitworker\.js$|index\.html$|\/$/.test(u.pathname)) {
-    e.respondWith(new Promise(res => { let done = false; const t = setTimeout(() => caches.match(e.request, { ignoreSearch: true }).then(r => { if (r && !done) { done = true; res(r) } }), 2500);
-      fetch(e.request).then(r => { put(e.request, r); clearTimeout(t); if (!done) { done = true; res(r) } }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => { if (!done) { done = true; res(r || Response.error()) } })) }));
-    return;
-  }
-  e.respondWith(caches.match(e.request).then(r => r || fetch(e.request).then(x => put(e.request, x))));
+  if (req.mode === "navigate" || /app\.js$|core\.js$|fitworker\.js$|sw\.js$|index\.html$|\/$/.test(u.pathname)) { e.respondWith(netFirst(req, 2500)); return }
+  e.respondWith(caches.match(req).then(r => r || fetch(req).then(x => put(req, x))));
 });

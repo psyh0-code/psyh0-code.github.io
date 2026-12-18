@@ -434,7 +434,7 @@ function render() {
   if (chipsH !== lastChips) { lastChips = chipsH; $("chips").innerHTML = chipsH; $("chips").querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "center" }) }
   if (!DB || !M) return;
   const TL = { matches: "Matches", table: "Table", picks: "Picks", players: "Players", news: "News", model: "Model" }, scoped = ["matches", "table", "players", "news"].includes(tab()) && !(tab() === "matches" && ui.m === "today");
-  const viewH = playw(`<div class="phead"><span class="cm" style="background:${scoped ? CCOL[league] : "var(--acc)"}"></span><div><small>${scoped ? esc(TL[tab()]) : "Kickwise"}</small><h2>${scoped ? esc(NAME[league]) : tab() === "matches" ? "Today's games" : esc(TL[tab()])}</h2></div></div>` + (scoped ? `<button type="button" class="star cfav" data-cfav="${esc(league)}" aria-pressed="${isFC(league)}">${isFC(league) ? "★ Favourite competition" : "☆ Add " + esc(NAME[league]) + " to favourites"}</button>` : "") + VIEWS[tab()]() + (tab() === "picks" || tab() === "model" ? `<p class="note rg">18+. Kickwise shows predictions from a statistical model. They are estimates, not guarantees, and past results don't promise future ones. Kickwise doesn't take bets or link to bookmakers. If gambling stops being fun, free help is at <a href="https://www.begambleaware.org" target="_blank" rel="noopener">BeGambleAware</a>. <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a> · <a href="#" data-fbopen>Report a bug or suggest an idea</a>${IN_APP ? "" : ` · <a href="download.html" target="_blank" rel="noopener">Get the Android app</a>`}</p>` : ""));
+  const viewH = playw(`<div class="phead"><span class="cm" style="background:${scoped ? CCOL[league] : "var(--acc)"}"></span><div><small>${scoped ? esc(TL[tab()]) : "Kickwise"}</small><h2>${scoped ? esc(NAME[league]) : tab() === "matches" ? "Today's games" : esc(TL[tab()])}</h2></div></div>` + (scoped ? `<button type="button" class="star cfav" data-cfav="${esc(league)}" aria-pressed="${isFC(league)}">${isFC(league) ? "★ Favourite competition" : "☆ Add " + esc(NAME[league]) + " to favourites"}</button>` : "") + VIEWS[tab()]() + (tab() === "picks" || tab() === "model" ? `<p class="note rg">18+. Kickwise shows predictions from a statistical model. They are estimates, not guarantees, and past results don't promise future ones. Kickwise doesn't take bets or link to bookmakers. If gambling stops being fun, free help is at <a href="https://www.begambleaware.org" target="_blank" rel="noopener">BeGambleAware</a>. <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a> · <a href="#" data-fbopen>Report a bug or suggest an idea</a> · <a href="#" data-hardreset>App not updating? Clear saved copy</a>${IN_APP ? "" : ` · <a href="download.html" target="_blank" rel="noopener">Get the Android app</a>`}</p>` : ""));
   // only touch the page when something actually changed, so a live refresh doesn't reset hover, focus or images
   if (viewH !== lastView) {
     const where = tab() + "|" + league + "|" + ui.m, v = $("view");
@@ -1314,6 +1314,9 @@ document.addEventListener("change", e => {
   if (e.target.id === "ps") ui.p = e.target.value; else if (e.target.id === "ppos") ui.pos = e.target.value; else if (e.target.id === "pteam") ui.team = e.target.value; else return;
   render();
 });
+// recovery: drop the offline copy (service worker caches) and load everything fresh; localStorage is kept
+async function hardReset() { try { for (const k of await caches.keys()) await caches.delete(k); const rs = await navigator.serviceWorker?.getRegistrations?.(); for (const r of rs || []) await r.unregister() } catch (e) { } location.reload() }
+document.addEventListener("click", e => { if (e.target.closest("[data-hardreset]")) { e.preventDefault(); hardReset() } });
 $("sheet").addEventListener("click", e => { if (e.target === $("sheet")) $("sheet").close() });
 // the phone's Back button closes the open sheet or pop-up instead of leaving the app
 let backSkip = 0, afterBack = null;
@@ -1359,10 +1362,15 @@ setInterval(() => {
   if (L.some(m => m.s === "in")) go(true);
   else if (L.some(m => m.s === "pre" && +new Date(m.t) - now < 2 * 36e5 && +new Date(m.t) > now)) { if (Date.now() - (liveDone[league] || 0) > 5 * 6e4) go(true); }
 }, 60000);
-try { if ("serviceWorker" in navigator && location.protocol === "https:" && !/claude/.test(location.hostname)) navigator.serviceWorker.register("sw.js").catch(() => {}) } catch (e) { }
+try { if ("serviceWorker" in navigator && location.protocol === "https:" && !/claude/.test(location.hostname)) { const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  // a new version took over: reload once so files and data come from the same version
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (had && !sessionStorage.getItem("kw-swr")) { sessionStorage.setItem("kw-swr", "1"); location.reload() } }) } } catch (e) { }
 (async () => {
   render();
-  try { DB = await loadSnapshot() } catch (e) { $("view").innerHTML = `<p class="empty">Couldn't load the app's data. Check your connection and reload.</p>`; return }
-  if (DB.bt && DB.bt.params) Object.assign(TF.DEF, DB.bt.params); unpackX(); TF.prep(DB.matches); TF.motivation(DB.matches); ELO = TF.elo(DB.matches).p; refit(true); doneSig = doneSignature(); render(); go();
+  const fail = msg => { $("view").innerHTML = `<div class="empty"><p>${msg}</p><p><button type="button" class="star sharebtn" data-hardreset>Clear saved copy and reload</button></p><p class="note">This keeps your favourites and bets. It only clears the app's stored copy of its files and match data.</p></div>` };
+  try { DB = await loadSnapshot() } catch (e) { fail("Couldn't load the app's data. Check your connection, then try again."); return }
+  try { for (const [l] of TF.COMPS) DB.tables[l] ??= [];
+    if (DB.bt && DB.bt.params) Object.assign(TF.DEF, DB.bt.params); unpackX(); TF.prep(DB.matches); TF.motivation(DB.matches); ELO = TF.elo(DB.matches).p; refit(true); doneSig = doneSignature(); render(); go();
+  } catch (e) { console.error(e); fail("Something went wrong while starting Kickwise, probably an out-of-date saved copy.") }
 })();
 }
