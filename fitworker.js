@@ -1,13 +1,2 @@
-// Kickwise: refits the rating model off the main thread so the page never freezes while it learns.
-importScripts("core.js");
-let XM = [];
-onmessage = e => {
-  const d = e.data;
-  if (d.xm) { XM = d.xm; return }
-  if (d.sim) { try { postMessage({ sim: d.sim, res: TF.simulate(d.M, d.tab, d.fx, d.n) }) } catch (err) { postMessage({ sim: d.sim, err: String(err) }) } return }
-  if (d.def) Object.assign(TF.DEF, d.def);
-  // pre-match view of a finished match: refit as of its kickoff (only when the daily build has no stored prediction)
-  if (d.pre) { try { const M0 = TF.fit(XM.length ? d.m.concat(XM) : d.m, d.t, { init: d.init || undefined, dr: d.dr }), p = TF.predict(M0, d.match, { blend: false }); postMessage({ pre: d.pre, model: p.model, lh: p.lh, la: p.la }) } catch (err) { postMessage({ pre: d.pre, err: String(err) }) } return }
-  try { postMessage({ id: d.id, M: TF.fit(XM.length ? d.m.concat(XM) : d.m, d.now, { init: d.init || undefined, dr: d.dr }) }) }
-  catch (err) { postMessage({ id: d.id, err: String(err && err.message || err) }) }
-};
+/*! Kickwise © 2026. All rights reserved. Copying, redistribution or reuse of this code is not permitted. */
+importScripts("core.js");let XM=[];onmessage=e=>{const s=e.data;if(s.xm)XM=s.xm;else if(s.sim)try{postMessage({sim:s.sim,res:TF.simulate(s.M,s.tab,s.fx,s.n)})}catch(e){postMessage({sim:s.sim,err:String(e)})}else if(s.def&&Object.assign(TF.DEF,s.def),s.pre)try{const e=TF.fit(XM.length?s.m.concat(XM):s.m,s.t,{init:s.init||void 0,dr:s.dr}),t=TF.predict(e,s.match,{blend:!1});postMessage({pre:s.pre,model:t.model,lh:t.lh,la:t.la})}catch(e){postMessage({pre:s.pre,err:String(e)})}else try{postMessage({id:s.id,M:TF.fit(XM.length?s.m.concat(XM):s.m,s.now,{init:s.init||void 0,dr:s.dr})})}catch(e){postMessage({id:s.id,err:String(e&&e.message||e)})}};
