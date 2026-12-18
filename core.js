@@ -202,7 +202,16 @@ C.simulate = function (M, table, fixtures, n, sigma) {
 // Elo-style second model: one rating per team across all competitions, updated match by match
 // (goal-margin weighted). Each match gets the probabilities from ratings before it was played.
 C.ELO = { K: 22, H: 65, s: 0.0058, c: 0.55, newR: 1450 };
+// Elo for second-tier games (Championship) runs in its own pool: a promoted side's Championship wins
+// would otherwise inflate its rating in the top flight (tested: Premier League log loss 0.9827 -> 0.9794)
+C.ELO2 = ["eng.2"]; C.ELO1 = ["eng.1"];  // only the top flight above it uses the separate pool (UEFA games were better with one pool)
 C.elo = function (matches, P) {
+  if (P && P.pool) return C.elo1(matches, P);
+  const all = C.elo1(matches, P), top = C.elo1(matches.map(m => C.ELO2.includes(m.c) ? Object.assign({}, m, { cup: 1 }) : m), P), p = {};
+  for (const m of matches) { const x = C.ELO1.includes(m.c) ? top.p[m.id] : all.p[m.id]; if (x) p[m.id] = x; }
+  return { R: top.R, R2: all.R, p };
+};
+C.elo1 = function (matches, P) {
   P = Object.assign({}, C.ELO, P || {});
   const R = {}, out = {}, get = id => (R[id] ?? (R[id] = P.newR));
   for (const m of matches) {

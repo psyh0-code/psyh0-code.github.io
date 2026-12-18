@@ -420,7 +420,7 @@ const VIEWS = { picks: vPicks, matches: vMatches, table: vTable, players: vPlaye
 const tab = () => VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : "matches";
 function status() {
   const at = live && liveDone[league] ? liveDone[league] : new Date(DB.updated);
-  $("status").innerHTML = live && liveDone[league] ? `<span class="dot"></span>Live · ${tfmt.format(at)}` : `<span class="dot off"></span>${navigator.onLine === false ? "Offline · " : ""}Saved ${sdfmt.format(at)}, ${tfmt.format(at)}`;
+  $("status").innerHTML = live && liveDone[league] ? `<span class="dot"></span>Live · ${tfmt.format(at)}` : `<span class="dot off"></span>${navigator.onLine === false ? "Offline · " : ""}Saved ${dkey(at) === dkey(new Date()) ? "" : sdfmt.format(at) + ", "}${tfmt.format(at)}`;
 }
 let renderHeld = false;
 // a background refresh must not rebuild the page while a dropdown in it is open (on a computer that closes the list)
@@ -1281,7 +1281,7 @@ document.addEventListener("click", e => {
     if (!(o > 1) || !(st > 0)) { $("trkmsg").textContent = "Enter odds above 1.00 and a stake above 0."; return }
     if (!c.legs) return;
     bets.push({ id: Date.now(), legs: c.games.flatMap(g => g.keys.map(k => ({ mid: g.m.id, k }))), odds: o, stake: st, p: c.p, t: new Date().toISOString() }); saveBets();
-    slip = []; saveSlip(); slipBar(); $("sheet").close(); ui.ptype = "bets"; if (location.hash !== "#picks") location.hash = "picks"; render(); return
+    slip = []; saveSlip(); slipBar(); ui.ptype = "bets"; const toPicks = () => { if (location.hash !== "#picks") location.hash = "picks"; render() }; if (backSkip || ($("sheet")._depth && history.state && history.state.kw)) { afterBack = toPicks; $("sheet").close() } else { $("sheet").close(); toPicks() } render(); return
   }
   if (b.dataset.delbet) { if (confirm("Delete this bet from your tracker?")) { bets = bets.filter(x => String(x.id) !== b.dataset.delbet); saveBets(); render() } return }
   if (b.id === "clearslip") { slip = []; saveSlip(); slipBar(); builderSheet(); return }
@@ -1315,6 +1315,24 @@ document.addEventListener("change", e => {
   render();
 });
 $("sheet").addEventListener("click", e => { if (e.target === $("sheet")) $("sheet").close() });
+// the phone's Back button closes the open sheet or pop-up instead of leaving the app
+let backSkip = 0, afterBack = null;
+for (const d of [$("sheet"), $("tip")]) {
+  const sm = d.showModal.bind(d);
+  d.showModal = () => { sm(); try { d._depth = ((history.state && history.state.kw) || 0) + 1; history.pushState({ kw: d._depth }, "") } catch (e) { } };
+  d.addEventListener("close", () => { try { if (d._depth && history.state && history.state.kw === d._depth) { backSkip++; history.back() } } catch (e) { } d._depth = 0 });
+}
+addEventListener("popstate", () => {
+  if (backSkip) { backSkip--; if (afterBack) { const f = afterBack; afterBack = null; f() } return }
+  const k = (history.state && history.state.kw) || 0;
+  for (const d of [$("tip"), $("sheet")]) if (d.open && d._depth > k) d.close();
+});
+// phones: swipe the sheet down from its top to close it
+{ const sh = $("sheet"); let y0 = null;
+  sh.addEventListener("touchstart", e => { y0 = sh.scrollTop <= 0 && innerWidth <= 600 ? e.touches[0].clientY : null; sh.style.transition = "" }, { passive: true });
+  sh.addEventListener("touchmove", e => { if (y0 == null) return; const dy = e.touches[0].clientY - y0; if (dy > 0 && sh.scrollTop <= 0) sh.style.transform = `translateY(${dy * 0.6}px)`; else sh.style.transform = "" }, { passive: true });
+  sh.addEventListener("touchend", e => { if (y0 == null) return; const dy = e.changedTouches[0].clientY - y0; y0 = null; sh.style.transition = "transform .18s ease-out"; sh.style.transform = ""; if (dy > 110 && sh.scrollTop <= 0) sh.close() });
+  sh.addEventListener("close", () => { sh.style.transform = ""; sh.style.transition = "" }) }
 $("tip").addEventListener("click", e => { if (e.target === $("tip")) $("tip").close() });
 document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.dataset && e.target.dataset.x) { e.preventDefault(); explainOpen(e.target.dataset.x) } });
 $("sheet").addEventListener("close", () => { openId = null });
