@@ -36,7 +36,7 @@ function dayLabel(d) { const t = new Date(), y = new Date(t), m = new Date(t); y
 function ago(s) { const m = (Date.now() - new Date(s)) / 6e4; if (m < 60) return Math.max(1, Math.round(m)) + " min ago"; if (m < 1440) return Math.round(m / 60) + " h ago"; return Math.round(m / 1440) + " d ago" }
 const team = id => (DB.teams[id] || ["TBD", "", ""]);
 const tname = id => team(id)[0];
-function badge(id, big) { const t = team(id), c = (t[2] || "").replace("#", ""), ok = /^[0-9a-f]{6}$/i.test(c) && !/^(ffffff|000000)$/i.test(c); const logo = live && /^\d+$/.test(String(id)) ? `<img src="https://a.espncdn.com/i/teamlogos/soccer/500/${id}.png" alt="" loading="lazy" onerror="this.remove()">` : ""; return `<span class="badge${logo ? " lg" : ""}"${big ? ' style="width:44px;height:44px;font-size:13px;background:#' + (ok ? c : "3b5272") + '"' : ' style="background:#' + (ok ? c : "3b5272") + '"'}>${esc((t[1] || t[0] || "?").slice(0, 3))}${logo}</span>` }
+function badge(id, big) { const t = team(id), c = (t[2] || "").replace("#", ""), ok = /^[0-9a-f]{6}$/i.test(c) && !/^(ffffff|000000)$/i.test(c); const logo = live && !PLAY && /^\d+$/.test(String(id)) ? `<img src="https://a.espncdn.com/i/teamlogos/soccer/500/${id}.png" alt="" loading="lazy" onerror="this.remove()">` : ""; return `<span class="badge${logo ? " lg" : ""}"${big ? ' style="width:44px;height:44px;font-size:13px;background:#' + (ok ? c : "3b5272") + '"' : ' style="background:#' + (ok ? c : "3b5272") + '"'}>${esc((t[1] || t[0] || "?").slice(0, 3))}${logo}</span>` }
 const tlink = id => `<button type="button" class="tlink" data-team="${esc(id)}">${badge(id)}<span>${esc(tname(id))}</span></button>`;
 const seg = (name, cur, opts) => `<div class="seg" role="group">${opts.map(([k, l]) => `<button type="button" data-seg="${name}" data-v="${k}" aria-pressed="${k === cur}">${l}</button>`).join("")}</div>`;
 const probBar = (p, big) => `<div class="${big ? "bigbar" : "pb"}" aria-hidden="true"><i class="h" style="width:${p[0] * 100}%"></i><i class="d" style="width:${p[1] * 100}%"></i><i class="a" style="width:${p[2] * 100}%"></i></div>`;
@@ -268,7 +268,7 @@ const rBadge = (r, pid) => r == null ? "" : `<span class="rt" style="background:
 // player photo from ESPN's image server when online; initials otherwise or when no photo exists
 function pPhoto(p, big) {
   const ini = esc(String(p.n || "?").split(/\s+/).map(w => w[0]).filter(Boolean).slice(0, 2).join(""));
-  const img = live && /^\d+$/.test(String(p.id)) ? `<img src="https://a.espncdn.com/combiner/i?img=/i/headshots/soccer/players/full/${p.id}.png&w=${big ? 160 : 96}&h=${big ? 116 : 70}&scale=crop" alt="" loading="lazy" onerror="this.remove()">` : "";
+  const img = live && !PLAY && /^\d+$/.test(String(p.id)) ? `<img src="https://a.espncdn.com/combiner/i?img=/i/headshots/soccer/players/full/${p.id}.png&w=${big ? 160 : 96}&h=${big ? 116 : 70}&scale=crop" alt="" loading="lazy" onerror="this.remove()">` : "";
   return `<span class="pph${big ? " big" : ""}">${ini}${img}</span>`;
 }
 let cmp = []; try { cmp = JSON.parse(store.get("tf-cmp") || "[]") } catch (e) { cmp = [] }
