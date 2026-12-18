@@ -387,7 +387,7 @@ dialog::backdrop{background:#02060cd9}
 .tabs2{scrollbar-width:none}.tabs2::-webkit-scrollbar{display:none}
 
 /* small laptops: keep the match list full width; the side column moves above it */
-@media(min-width:1024px) and (max-width:1239px){.lay{display:flex}.rail{order:-1;position:static}.rail .xtra{display:none}}
+@media(min-width:1024px) and (max-width:1239px){.lay{display:flex;align-items:stretch}.rail{order:-1;position:static}.rail .xtra{display:none}}
 
 /* yesterday's picks, your calls, setup, how it works */
 .tp:has(.yk){grid-template-columns:26px minmax(0,1fr) auto}
@@ -410,6 +410,30 @@ dialog::backdrop{background:#02060cd9}
 @media(min-width:1024px){.apkbar{left:auto;right:24px;bottom:24px;max-width:420px}}
 .how h3{margin:18px 0 6px}.how p,.how li{line-height:1.55}
 .howb{margin:0 0 12px}
+
+/* polish round 2026-12-18 */
+.mseg{margin:2px 0 12px}
+@media(max-width:1023px){.lay.dayv .rail{order:1}}
+@media(min-width:1024px) and (max-width:1239px){.lay.dayv .rail{order:1}}
+.segl{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:4px 2px 6px}
+details.yest{padding:0;overflow:hidden}
+details.yest>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:14px;cursor:pointer;min-height:48px}
+details.yest>summary::-webkit-details-marker{display:none}
+details.yest>summary .ph2{margin:0;flex:none}
+details.yest>summary::after{content:"";width:8px;height:8px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg);transition:transform .2s;margin-left:4px;flex:none}
+details.yest[open]>summary::after{transform:rotate(-135deg)}
+details.yest>:not(summary){margin-left:14px;margin-right:14px}details.yest>.star{margin-bottom:14px}
+.ydots{display:flex;flex-wrap:wrap;gap:4px;flex:1;min-width:0}.ydots i{width:9px;height:9px;border-radius:50%;display:block}.ydots i.ok{background:var(--home)}.ydots i.no{background:#ff6b6b}
+.yscore{font-family:"Barlow Condensed";font-size:24px;color:var(--acc);flex:none}
+.empty2{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:26px 18px;margin:6px 0 14px;border:1px dashed var(--bd);border-radius:18px;background:linear-gradient(180deg,#ffffff06,transparent)}
+.empty2 .ei{font-size:30px;width:58px;height:58px;display:grid;place-items:center;border-radius:50%;background:color-mix(in srgb,var(--acc) 14%,transparent);margin-bottom:4px}
+.empty2 b{font-size:17px}.empty2 span{color:var(--mute);font-size:14px;line-height:1.5;max-width:34ch}
+.kpi.kpi3{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.kpi.kpi3>div{padding:12px}.kpi.kpi3 b{font-size:34px}
+.tp,.chip,.youb .star,.pk,.m{transition:transform .12s ease,background-color .15s,border-color .15s}
+.tp:active,.chip:active,.youb .star:active{transform:scale(.98)}
+@media(prefers-reduced-motion:no-preference){.you,.empty2,details.yest,.apkbar{animation:kwIn .28s ease both}@keyframes kwIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}}
+.you{background:linear-gradient(180deg,var(--c1),var(--c2))}
+.youh b{font-family:"Barlow Condensed";font-size:20px;letter-spacing:.01em}
 </style>
 </head>
 <body>

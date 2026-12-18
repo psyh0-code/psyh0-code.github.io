@@ -2,7 +2,7 @@
 // App files: network first (bypassing the browser's HTTP cache), cached copy if slow (2.5 s) or offline.
 // data.json: cached copy if it is under 30 minutes old, otherwise the network (cached copy if offline or after 8 s).
 // Team logos and player photos: cached after first view. Download page and APK: never cached.
-const C = "kickwise-v18", IMG = "kickwise-img", SHELL = ["./", "index.html", "core.js", "fitworker.js", "app.js", "data.json", "manifest.json", "icon-192.png", "icon-512.png", "privacy.html"];
+const C = "kickwise-v19", IMG = "kickwise-img", SHELL = ["./", "index.html", "core.js", "fitworker.js", "app.js", "data.json", "manifest.json", "icon-192.png", "icon-512.png", "privacy.html"];
 self.addEventListener("install", e => e.waitUntil(caches.open(C).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C && k !== IMG).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 const put = (req, r, name) => { if (r && (r.ok || r.type === "opaque")) { const cp = r.clone(); caches.open(name || C).then(c => c.put(req, cp)) } return r };

@@ -167,7 +167,7 @@ function vPicksMore(type) {
   const key = type === "half" ? "hto" : type === "corners" ? "co" : "cd", T = DB.easy[key] && DB.easy[key].tiers.find(t => t[0] === th) || [th, 0, 0];
   const name = type === "half" ? "First-half" : type === "corners" ? "Corner" : "Card";
   let h = `<h2 class="sec" style="margin-top:0">${name} picks were right ${T[1] ? pct(T[2] / T[1]) : "–"} of the time in testing</h2>`;
-  h += seg("pt", ui.pt, ths.map(t => [String(t), `${Math.round(t * 100)}%+ bar`]));
+  h += `<div class="segl">Only picks rated at least</div>` + seg("pt", ui.pt, ths.map(t => [String(t), `${Math.round(t * 100)}%+`]));
   h += `<div class="kpi"><div><b>${T[1] ? pct(T[2] / T[1]) : "–"}</b><span>Right in testing (${T[1].toLocaleString("en-GB")} tested calls)</span></div></div>`;
   h += `<p class="note">${type === "half" ? "First-half picks use the same expected goals as the match prediction, scaled to the first 45 minutes." : type === "corners" ? "Corner picks come from each team's corners won and conceded. Corners are close to a coin flip: even the best calls are right only about two times in three." : "Card picks come from each team's cards and how close the game looks. Yellow and red cards count one each. ESPN doesn't name referees, so their card rates can't be used."}</p>`;
   h += `<h2 class="sec">Next 8 days · ${list.length} pick${list.length === 1 ? "" : "s"}</h2>`;
@@ -222,13 +222,13 @@ function rail() {
   if (T.length) h += `<div class="panel xtra"><div class="ph2">${esc(NAME[league])} <small>top ${T.length}</small></div><table class="mini"><tbody>${T.map(r => `<tr><td class="rk">${r.rank}</td><td class="tn">${tlink(r.id)}</td><td>${r.gd > 0 ? "+" : ""}${r.gd}</td><td><b>${r.pts}</b></td></tr>`).join("")}</tbody></table><a class="more" href="#table">Full table →</a></div>`;
   return h + `</aside>`;
 }
-function vMatches() { return `<div class="lay"><div class="lmain">${vMatches0()}</div>${rail()}</div>` }
+function vMatches() { return `<div class="mseg">${seg("m", ui.m, [["my", "My day"], ["today", "Today"], ["upcoming", "Upcoming"], ["results", "Results"]])}</div><div class="lay${ui.m === "my" || ui.m === "today" ? " dayv" : ""}"><div class="lmain">${vMatches0()}</div>${rail()}</div>` }
 function vMatches0() {
-  if (ui.m === "my") return seg("m", ui.m, [["my", "My day"], ["today", "Today"], ["upcoming", "Upcoming"], ["results", "Results"]]) + vMyDay();
-  if (ui.m === "today") return seg("m", ui.m, [["my", "My day"], ["today", "Today"], ["upcoming", "Upcoming"], ["results", "Results"]]) + yestBlock() + vToday();
+  if (ui.m === "my") return vMyDay();
+  if (ui.m === "today") return yestBlock() + vToday();
   const L = matchesFor(league), now = Date.now(), lv = L.filter(m => m.s === "in");
   const list = ui.m === "upcoming" ? L.filter(m => m.s === "pre" && +new Date(m.t) > now - 3 * 36e5).slice(0, 50) : L.filter(m => m.s === "post").slice(-50).reverse();
-  let h = seg("m", ui.m, [["my", "My day"], ["today", "Today"], ["upcoming", "Upcoming"], ["results", "Results"]]);
+  let h = "";
   if (favs.length) {
     const fm = DB.matches.filter(m => (isFav(m.h) || isFav(m.a)) && (m.s === "in" || (m.s === "pre" && +new Date(m.t) < now + 8 * 864e5 && +new Date(m.t) > now - 3 * 36e5) || (m.s === "post" && +new Date(m.t) > now - 3 * 864e5))).slice(0, 8);
     h += `<div class="day yt" style="color:var(--ink)">Your teams <button type="button" class="star alb" data-alerts aria-pressed="${alertsOn}">${alertsOn ? "🔔 Alerts on" : "🔕 Turn on goal alerts"}</button></div>` + (fm.length ? fm.map(m => `<div class="note" style="margin:6px 2px 4px">${esc(m.s === "in" ? "Live now" : dayLabel(new Date(m.t)))} · ${esc(NAME[m.c] || "")}</div>` + card(m)).join("") : `<p class="note">No games for your teams in the next 8 days.</p>`);
@@ -435,7 +435,7 @@ function vPicksEasy(type) {
   let h = type === "dch"
     ? `<h2 class="sec" style="margin-top:0">Win-or-draw picks were right ${Math.round(T2[2] / T2[1] * 100)}% of the time in testing</h2>`
     : `<h2 class="sec" style="margin-top:0">Goal-line picks: over 1.5 right ${Math.round(G1[2] / G1[1] * 100)}%, under 3.5 right ${G2[1] ? Math.round(G2[2] / G2[1] * 100) : 0}% in testing</h2>`;
-  h += seg("pt", ui.pt, ths.map(t => [String(t), `${Math.round(t * 100)}%+ bar`]));
+  h += `<div class="segl">Only picks rated at least</div>` + seg("pt", ui.pt, ths.map(t => [String(t), `${Math.round(t * 100)}%+`]));
   h += type === "dch"
     ? `<div class="kpi"><div><b>${Math.round(T2[2] / T2[1] * 100)}%</b><span>Model picks right (${T2[1].toLocaleString("en-GB")} tested)</span></div><div><b>${T[1] ? Math.round(T[2] / T[1] * 100) : 0}%</b><span>Safe picks right, model and bookmakers agree (${T[1].toLocaleString("en-GB")} tested)</span></div><div><b>${Math.round(T2[1] / E.n * 100)}%</b><span>Share of matches that qualify</span></div></div><p class="note">A win-or-draw pick backs the stronger side not to lose. It pays less than a straight win, but it is right far more often. Safe picks need the bookmakers to agree.</p>`
     : `<div class="kpi"><div><b>${Math.round(G1[2] / G1[1] * 100)}%</b><span>Over 1.5 goals picks right (${G1[1].toLocaleString("en-GB")} tested)</span></div><div><b>${G2[1] ? Math.round(G2[2] / G2[1] * 100) : "–"}%</b><span>Under 3.5 goals picks right (${G2[1].toLocaleString("en-GB")} tested)</span></div></div><p class="note">Goal-line picks come from the model's expected goals for both teams. Over 1.5 means at least two goals in the match; under 3.5 means three goals or fewer.</p>`;
@@ -464,7 +464,7 @@ function vPicks() {
     const e = ELO[m.id]; if (P.eloT && !(e && e[pk.k] >= th)) return null;
     return pk.p >= th ? { m, k: pk.k, p: pk.p, cp: (e && chanceRight("winElo", Math.min(pk.p, e[pk.k]))) || chanceRight("win", pk.p), safe: 0 } : null;
   }).filter(Boolean).sort((a, b) => b.safe - a.safe || a.m.t.localeCompare(b.m.t));
-  let h = typeSeg + `<h2 class="sec" style="margin-top:0">${S ? `Safe picks were right ${Math.round(S[2] / S[1] * 100)}% of the time against real bookmaker odds` : `Picks at this bar were right ${Math.round(T.hit / T.n * 100)}% of the time in testing`}</h2>` + seg("pt", String(th), tiers.map(t => [String(t.th), `${Math.round(t.th * 100)}%+ bar`]));
+  let h = typeSeg + `<h2 class="sec" style="margin-top:0">${S ? `Safe picks were right ${Math.round(S[2] / S[1] * 100)}% of the time against real bookmaker odds` : `Picks at this bar were right ${Math.round(T.hit / T.n * 100)}% of the time in testing`}</h2>` + `<div class="segl">Only picks rated at least</div>` + seg("pt", String(th), tiers.map(t => [String(t.th), `${Math.round(t.th * 100)}%+`]));
   if (S) h += `<div class="kpi"><div><b>${Math.round(S[2] / S[1] * 100)}%</b><span>Safe picks right: the model and the bookmakers agree, both at ${Math.round(th * 100)}% or more (${S[1].toLocaleString("en-GB")} tested)</span></div><div><b>${Math.round(MT[2] / MT[1] * 100)}%</b><span>Model picks right when the Elo model agrees, for games with no odds yet (${MT[1].toLocaleString("en-GB")} tested)</span></div><div><b>${Math.round(S[1] / K.n * 100)}%</b><span>Share of matches that become a safe pick</span></div></div>`;
   h += `<p class="note">A safe pick needs two independent opinions to agree: Kickwise's model and the bookmakers' prices (margin removed) both give the same result at least ${Math.round(th * 100)}%. When a match has no odds yet, it becomes a model pick only if the separate Elo model also gives the same team at least ${Math.round(th * 100)}%; that double check added about 1 point of accuracy in testing. A higher bar means fewer picks but more of them right. Tested on ${K ? K.n.toLocaleString("en-GB") : ""} matches with clean pre-match odds, each predicted only from earlier results.</p>`;
   h += `<h2 class="sec">Next 8 days · ${up.filter(x => x.safe).length} safe, ${up.filter(x => !x.safe).length} model only</h2><button type="button" class="star sharebtn" data-share="picks">Share top picks as an image</button>`;
@@ -739,7 +739,8 @@ function yesterdayPicks() {
 function yestBlock() {
   const Y = yesterdayPicks(); if (!Y.length) return "";
   const n = Y.filter(x => x.r).length, lab = x => x.p.k === 1 ? "Draw" : tname(x.p.k === 0 ? x.p.h : x.p.a) + " to win";
-  return `<div class="panel yest"><div class="ph2">Yesterday's picks <small>${n} of ${Y.length} right</small></div>${Y.slice(0, 8).map(x => `<button type="button" class="tp" data-m="${esc(x.m.id)}"><span class="yk ${x.r ? "ok" : "no"}" aria-label="${x.r ? "Right" : "Wrong"}">${x.r ? "✓" : "✗"}</span><span class="tpl"><b>${esc(lab(x))}</b><small>${esc(tname(x.m.h))} ${x.m.hs}–${x.m.as} ${esc(tname(x.m.a))} · ${esc(NAME[x.m.c] || "")}</small></span><span class="tpp">${pct(x.p.p)}</span></button>`).join("")}${Y.length > 8 ? `<p class="note">And ${Y.length - 8} more in the pick tracker.</p>` : ""}<p class="note">Every pick is saved before kickoff, so misses stay visible too.</p><button type="button" class="star" data-track>Full track record →</button></div>`;
+  const row = x => `<button type="button" class="tp" data-m="${esc(x.m.id)}"><span class="yk ${x.r ? "ok" : "no"}" aria-label="${x.r ? "Right" : "Wrong"}">${x.r ? "✓" : "✗"}</span><span class="tpl"><b>${esc(lab(x))}</b><small>${esc(tname(x.m.h))} ${x.m.hs}–${x.m.as} ${esc(tname(x.m.a))} · ${esc(NAME[x.m.c] || "")}</small></span><span class="tpp">${pct(x.p.p)}</span></button>`;
+  return `<details class="panel yest"${store.get("tf-yopen") === "1" ? " open" : ""}><summary><span class="ph2">Yesterday's picks</span><span class="ydots" aria-hidden="true">${Y.map(x => `<i class="${x.r ? "ok" : "no"}"></i>`).join("")}</span><b class="yscore">${n}/${Y.length}</b></summary>${Y.slice(0, 10).map(row).join("")}${Y.length > 10 ? `<p class="note">And ${Y.length - 10} more in the track record.</p>` : ""}<p class="note">Every pick is saved before kickoff, so misses stay visible too.</p><button type="button" class="star" data-track>Full track record →</button></details>`;
 }
 function howSheet() {
   const B = DB.bt || {}, acc = B.model ? pct(B.model.acc) : "about 53%", E = DB.easy || {}, T = (k, i) => { const t = E[k] && E[k].tiers && E[k].tiers[i || 0]; return t && t[1] ? pct(t[2] / t[1]) : "–" };
@@ -777,7 +778,11 @@ function youStats() {
 function vYou() {
   const S = youStats();
   let h = `<h2 class="sec" style="margin-top:0">You vs Kickwise</h2>`;
-  h += `<div class="kpi"><div><b>${S.me}</b><span>Your right calls</span></div><div><b>${S.kw}</b><span>Kickwise right on the same games</span></div><div><b>${S.n}</b><span>Games settled</span></div></div>`;
+  if (!S.n && !S.open.length) {
+    const now = Date.now(), nx = DB.matches.filter(m => m.s === "pre" && MAIN.has(m.c) && canPredict(m) && +new Date(m.t) > now && +new Date(m.t) < now + 8 * 864e5).sort((a, b) => (isFav(b.h) || isFav(b.a)) - (isFav(a.h) || isFav(a.a)) || a.t.localeCompare(b.t)).slice(0, 4);
+    return h + `<div class="empty2"><div class="ei">🎯</div><b>Can you beat the model?</b><span>Call any upcoming match: home win, draw or away win. Kickwise's pick is saved next to yours and both are scored at full time. Everything stays on this device.</span></div>${nx.length ? `<h2 class="sec">Make your first call</h2>` + nx.map(card).join("") : ""}`;
+  }
+  h += `<div class="kpi kpi3"><div><b>${S.me}</b><span>You right</span></div><div><b>${S.kw}</b><span>Kickwise right</span></div><div><b>${S.n}</b><span>Games settled</span></div></div>`;
   h += S.n ? `<p class="note">${S.me > S.kw ? "You're ahead of the model. Nice." : S.me === S.kw ? "Level with the model so far." : "Kickwise is ahead for now."} Where you disagreed with it, you were right ${S.diffMe} times and it was right ${S.diffKw} times.</p><button type="button" class="star sharebtn" data-share="you">Share your score</button>` : `<p class="note">Open any upcoming match, go to Prediction, and make your call: home win, draw or away win. Kickwise's own pick is saved next to yours, and both are scored when the game ends. Everything stays on this device.</p>`;
   if (S.open.length) h += `<h2 class="sec">Waiting for results · ${S.open.length}</h2>` + S.open.slice(0, 30).map(id => { const y = you[id]; return `<button type="button" class="tp" data-m="${esc(id)}"><span class="cm" style="background:${CCOL[y.c] || "var(--mute)"}"></span><span class="tpl"><b>You: ${esc(youLab(y, y.k))}</b><small>Kickwise: ${esc(youLab(y, y.mk))} · ${esc(tname(y.h))} vs ${esc(tname(y.a))} · ${esc(dayLabel(new Date(y.t)))}</small></span></button>` }).join("");
   if (S.done.length) h += `<h2 class="sec">Settled</h2>` + S.done.slice(0, 40).map(({ id, r }) => { const y = you[id]; return `<button type="button" class="tp" data-m="${esc(id)}"><span class="yk ${r.me ? "ok" : "no"}">${r.me ? "✓" : "✗"}</span><span class="tpl"><b>You: ${esc(youLab(y, y.k))}</b><small>Kickwise ${r.kw ? "✓" : "✗"} ${esc(youLab(y, y.mk))} · ${esc(tname(y.h))} ${r.m.hs}–${r.m.as} ${esc(tname(y.a))}</small></span></button>` }).join("");
@@ -814,7 +819,7 @@ function vMyDay() {
   const T = DB.matches.filter(m => SHOWN.has(m.c) && dkey(new Date(m.t)) === k && mine(m)).sort((a, b) => (b.s === "in") - (a.s === "in") || a.t.localeCompare(b.t));
   const nxt = favs.length ? DB.matches.filter(m => (isFav(m.h) || isFav(m.a)) && m.s === "pre" && dkey(new Date(m.t)) !== k && +new Date(m.t) > +now).slice(0, 3) : [];
   h += `<div class="day yt" style="color:var(--ink)">Your games today <button type="button" class="star alb" data-alerts aria-pressed="${alertsOn}">${alertsOn ? "🔔 Alerts on" : "🔕 Turn on goal alerts"}</button></div>`;
-  h += T.length ? T.map(card).join("") : `<p class="empty">None of your teams or leagues play today.</p>`;
+  h += T.length ? T.map(card).join("") : `<div class="empty2"><div class="ei">⚽</div><b>No games for you today</b><span>${nxt.length ? `Next up: ${esc(tname(nxt[0].h))} vs ${esc(tname(nxt[0].a))}, ${esc(dayLabel(new Date(nxt[0].t)))}.` : "None of your teams or leagues play today."}</span></div>`;
   if (nxt.length) h += `<div class="day">Your teams next</div>` + nxt.map(card).join("");
   const tp = DB.matches.filter(m => m.s === "pre" && MAIN.has(m.c) && canPredict(m) && dkey(new Date(m.t)) === k && +new Date(m.t) > +now).map(m => ({ m, pk: pickOf(m) })).filter(x => x.pk.p >= 0.6).sort((a, b) => b.pk.p - a.pk.p).slice(0, 5);
   if (tp.length) h += `<div class="panel"><div class="ph2">Today's top picks</div>${tp.map(({ m, pk }) => { const c = chanceRight("win", pk.p); return `<button type="button" class="tp" data-m="${esc(m.id)}"><span class="cm" style="background:${CCOL[m.c]}"></span><span class="tpl"><b>${pickLabel(m, pk.k)}</b><small>${esc(tname(m.h))} vs ${esc(tname(m.a))} · ${tfmt.format(new Date(m.t))}</small></span><span class="tpp">${pct(c ? c.p : pk.p)}</span></button>` }).join("")}</div>`;
@@ -1531,6 +1536,7 @@ document.addEventListener("change", e => {
 });
 // recovery: drop the offline copy (service worker caches) and load everything fresh; localStorage is kept
 async function hardReset() { try { for (const k of await caches.keys()) await caches.delete(k); const rs = await navigator.serviceWorker?.getRegistrations?.(); for (const r of rs || []) await r.unregister() } catch (e) { } location.reload() }
+document.addEventListener("toggle", e => { if (e.target.classList && e.target.classList.contains("yest")) store.set("tf-yopen", e.target.open ? "1" : "0") }, true);
 document.addEventListener("click", e => { if (e.target.closest("[data-hardreset]")) { e.preventDefault(); hardReset() } });
 // new features: your calls, How Kickwise works, first-open setup
 function goPicks(type) { const f = () => { ui.ptype = type; if (location.hash !== "#picks") location.hash = "picks"; render() }; if ($("sheet").open) { afterBack = f; $("sheet").close(); if (!backSkip) { afterBack = null; f() } } else f() }
