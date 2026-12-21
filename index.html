@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#08080a">
+<title>Kickwise</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+html,body{margin:0;height:100%;background:#08080a;color:#f3efe3;font:16px/1.4 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+#lock{min-height:100%;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box}
+.box{width:100%;max-width:340px;text-align:center}
+.box img{width:64px;height:64px;border-radius:16px}
+h1{font-size:22px;margin:14px 0 4px;letter-spacing:.3px}
+p{color:#a8a294;font-size:14px;margin:0 0 18px}
+form{display:none}
+input{width:100%;box-sizing:border-box;padding:13px 14px;border-radius:12px;border:1px solid #3a3426;background:#121210;color:#f3efe3;font:inherit;outline:none}
+input:focus{border-color:#d4af37}
+button{margin-top:12px;width:100%;padding:13px;border:0;border-radius:12px;background:linear-gradient(180deg,#e6c55a,#c9a22c);color:#16130a;font:600 16px Inter,system-ui,sans-serif;cursor:pointer}
+button:disabled{opacity:.6}
+#msg{min-height:20px;margin-top:12px;font-size:14px;color:#e5484d}
+#busy{color:#a8a294;font-size:14px}
+</style>
+</head>
+<body>
+<div id="lock"><div class="box">
+<img src="icon-192.png" alt="">
+<h1>Kickwise</h1>
+<p id="busy">Opening…</p>
+<form id="f" autocomplete="on">
+<p>Private. Enter the password to open.</p>
+<input id="pw" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required>
+<button id="go" type="submit">Unlock</button>
+<div id="msg" role="alert"></div>
+</form>
+</div></div>
+<script>
+(() => {
+  const W = {"salt":"mOaMdM4gHUaumdcTF3RCJA==","iter":600000,"wk":"9AK7g54Y0qBNyjoLge1xOd9n4an2HmxHOuPtMl/B2i+JSZoLuYIZwXygxbtgU3mw6OmNxJYa22FFccPp"};
+  const $ = id => document.getElementById(id), enc = new TextEncoder();
+  const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const tob64 = u => btoa(String.fromCharCode(...new Uint8Array(u)));
+  const S = window.crypto && crypto.subtle;
+  const showForm = (m) => { $("busy").style.display = "none"; $("f").style.display = "block"; $("msg").textContent = m || ""; setTimeout(() => $("pw").focus(), 50) };
+  async function aes(raw) { return S.importKey("raw", raw, "AES-GCM", false, ["decrypt"]) }
+  async function dec(key, buf) {
+    const u = new Uint8Array(buf), pt = await S.decrypt({ name: "AES-GCM", iv: u.slice(0, 12) }, key, u.slice(12));
+    return new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+  }
+  async function unwrap(pw) {
+    const base = await S.importKey("raw", enc.encode(pw), "PBKDF2", false, ["deriveKey"]);
+    const kek = await S.deriveKey({ name: "PBKDF2", salt: b64(W.salt), iterations: W.iter, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+    const wk = b64(W.wk); return S.decrypt({ name: "AES-GCM", iv: wk.slice(0, 12) }, kek, wk.slice(12));
+  }
+  async function get(u, prog) {
+    const r = await fetch(u); if (!r.ok) throw new Error("net " + r.status);
+    if (!prog || !r.body || !r.body.getReader) return r.arrayBuffer();
+    const total = +r.headers.get("content-length") || 0, rd = r.body.getReader(), parts = []; let got = 0;
+    for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; const el = document.getElementById("loadtxt") || document.getElementById("loadmsg"); if (el) el.textContent = `Loading match data… ${(got / 1048576).toFixed(1)} MB${total ? " of " + (total / 1048576).toFixed(1) + " MB" : ""}` }
+    return new Blob(parts).arrayBuffer();
+  }
+  async function open(raw) {
+    const key = await aes(raw);
+    const dataP = get("data.bin", true); dataP.catch(() => { });
+    const B = JSON.parse(new TextDecoder().decode(await dec(key, await get("kw.bin"))));
+    window.KWDATA = async () => new Response(await dec(key, await dataP), { headers: { "content-type": "application/json" } });
+    const url = (code) => URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+    window.KWW = url(B.fw);
+    const doc = new DOMParser().parseFromString(B.index, "text/html");
+    const scripts = [...doc.querySelectorAll("script[src]")].map(s => s.getAttribute("src")); doc.querySelectorAll("script").forEach(s => s.remove());
+    for (const a of doc.documentElement.attributes) document.documentElement.setAttribute(a.name, a.value);
+    document.documentElement.replaceChild(document.adoptNode(doc.head), document.head);
+    document.documentElement.replaceChild(document.adoptNode(doc.body), document.body);
+    for (const src of scripts) { const name = src.split("?")[0].replace(/^\.\//, ""); const code = name === "core.js" ? B.core : name === "app.js" ? B.app : null; const s = document.createElement("script"); s.async = false; s.src = code != null ? url(code) : src; document.body.appendChild(s) }
+  }
+  async function boot() {
+    if (!S || !window.DecompressionStream) { showForm("This browser is too old to open Kickwise."); return }
+    const saved = localStorage.getItem("kw-k");
+    if (!saved) { showForm(); return }
+    try { await open(b64(saved)) }
+    catch (e) { if (/net/.test(e && e.message)) { $("busy").textContent = "Can't reach Kickwise. Check your connection and reload." ; return } localStorage.removeItem("kw-k"); showForm("Kickwise was locked again. Enter the password.") }
+  }
+  $("f").addEventListener("submit", async ev => {
+    ev.preventDefault(); const pw = $("pw").value.trim(); if (!pw) return;
+    $("go").disabled = true; $("msg").textContent = ""; $("go").textContent = "Checking…";
+    let raw; try { raw = await unwrap(pw) } catch (e) { $("go").disabled = false; $("go").textContent = "Unlock"; $("msg").textContent = "Wrong password."; return }
+    localStorage.setItem("kw-k", tob64(raw));
+    try { await open(new Uint8Array(raw)) } catch (e) { $("go").disabled = false; $("go").textContent = "Unlock"; $("msg").textContent = "Couldn't open Kickwise. Check your connection and try again." }
+  });
+  boot();
+})();
+</script>
+</body>
+</html>

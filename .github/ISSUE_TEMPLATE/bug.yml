@@ -1,0 +1,22 @@
+name: "🐞 Report a bug"
+description: Something in Kickwise is broken or wrong
+title: "Bug: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What went wrong?
+      description: What did you do, what happened, and what did you expect? Please leave out personal details, this page is public.
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where in the app?
+      placeholder: e.g. Picks tab, Premier League table, a match sheet
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      placeholder: e.g. Android phone, Chrome / Windows laptop, Edge
