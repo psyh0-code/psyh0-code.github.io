@@ -32,7 +32,7 @@ button:disabled{opacity:.6}
 <p id="busy">Opening…</p>
 <form id="f" autocomplete="on">
 <p>Private. Enter the password to open.</p>
-<input id="pw" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required>
+<input id="pw" type="password" autocomplete="current-password" placeholder="Password" autocapitalize="characters" autocorrect="off" spellcheck="false" aria-label="Password" required>
 <button id="go" type="submit">Unlock</button>
 <div id="msg" role="alert"></div>
 </form>
@@ -84,7 +84,7 @@ button:disabled{opacity:.6}
     catch (e) { if (/net/.test(e && e.message)) { $("busy").textContent = "Can't reach Kickwise. Check your connection and reload." ; return } localStorage.removeItem("kw-k"); showForm("Kickwise was locked again. Enter the password.") }
   }
   $("f").addEventListener("submit", async ev => {
-    ev.preventDefault(); const pw = $("pw").value.trim(); if (!pw) return;
+    ev.preventDefault(); let pw = $("pw").value.trim(); if (!pw) return; const pc = pw.toUpperCase().replace(/[^A-Z0-9]/g, ""); if (pc.length === 16) pw = pc.match(/.{4}/g).join("-");
     $("go").disabled = true; $("msg").textContent = ""; $("go").textContent = "Checking…";
     let raw; try { raw = await unwrap(pw) } catch (e) { $("go").disabled = false; $("go").textContent = "Unlock"; $("msg").textContent = "Wrong password."; return }
     localStorage.setItem("kw-k", tob64(raw));
